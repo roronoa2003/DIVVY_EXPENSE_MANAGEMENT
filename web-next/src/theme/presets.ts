@@ -4,7 +4,7 @@ import { createPaletteChannel } from 'minimal-shared/utils';
 // Live theme presets. Each preset defines three brand colours; shades, tinted surfaces and the
 // HeroUI colours are derived from them, so the whole UI (MUI, charts, HeroUI) re-colours together.
 
-export type PresetId = 'aurora' | 'sunset' | 'ocean' | 'emerald' | 'cyberpunk';
+export type PresetId = 'sunset' | 'cyberpunk' | 'professional' | 'ocean';
 
 export type Preset = {
   id: PresetId;
@@ -13,17 +13,18 @@ export type Preset = {
   primary: string;
   secondary: string;
   info: string;
+  /** Optional brand colour for dark mode (a black primary would vanish on a dark page). */
+  darkPrimary?: string;
 };
 
 export const PRESETS: Preset[] = [
-  { id: 'aurora', name: 'Aurora', tagline: 'Indigo · fuchsia · teal', primary: '#5B6CFF', secondary: '#D946EF', info: '#14C8B0' },
   { id: 'sunset', name: 'Sunset', tagline: 'Orange · hot pink · gold', primary: '#FF6B3D', secondary: '#FF2E7E', info: '#FFB020' },
-  { id: 'ocean', name: 'Ocean', tagline: 'Sky · indigo · seafoam', primary: '#0EA5E9', secondary: '#6366F1', info: '#14B8A6' },
-  { id: 'emerald', name: 'Emerald', tagline: 'Green · lime · aqua', primary: '#10B981', secondary: '#84CC16', info: '#06B6D4' },
   { id: 'cyberpunk', name: 'Cyberpunk', tagline: 'Neon magenta · violet · cyan', primary: '#FF2BD6', secondary: '#7C3AED', info: '#00E5FF' },
+  { id: 'professional', name: 'Professional', tagline: 'Black · white · grey', primary: '#18181B', secondary: '#52525B', info: '#71717A', darkPrimary: '#F4F4F5' },
+  { id: 'ocean', name: 'Ocean', tagline: 'Sky · indigo · seafoam', primary: '#0EA5E9', secondary: '#6366F1', info: '#14B8A6' },
 ];
 
-export const DEFAULT_PRESET: PresetId = 'aurora';
+export const DEFAULT_PRESET: PresetId = 'sunset';
 export const isPresetId = (v: unknown): v is PresetId => PRESETS.some((p) => p.id === v);
 
 // ---------------------------------------------------------------------- colour maths
@@ -70,14 +71,21 @@ const shades = (main: string) => ({
   contrastText: '#FFFFFF',
 });
 
+/** Shades for a light brand colour (white-ish primary in dark mode): dark text on top of it. */
+const lightShades = (main: string) => ({ ...shades(main), contrastText: '#18181B' });
+
 // ---------------------------------------------------------------------- MUI overrides
 
-/** Palette overrides for createTheme (merged over the base theme). Aurora reproduces the base look. */
+/** Palette overrides for createTheme (merged over the base theme).  */
 export function presetOverrides(id: PresetId) {
   const p = PRESETS.find((x) => x.id === id) ?? PRESETS[0];
-  const primary = createPaletteChannel(shades(p.primary));
+  // Charts draw with primary.dark. For the black & white preset that shade is a mid grey,
+  // so bars and lines stay visible on both the white page and the black one.
+  const mono = p.darkPrimary ? { dark: '#71717A', darker: '#52525B' } : {};
+  const primary = createPaletteChannel({ ...shades(p.primary), ...mono });
   const secondary = createPaletteChannel(shades(p.secondary));
   const info = createPaletteChannel(shades(p.info));
+  const darkPrimary = p.darkPrimary ? createPaletteChannel({ ...lightShades(p.darkPrimary), ...mono }) : primary;
   return {
     colorSchemes: {
       light: {
@@ -94,7 +102,7 @@ export function presetOverrides(id: PresetId) {
       },
       dark: {
         palette: {
-          primary,
+          primary: darkPrimary,
           secondary,
           info,
           background: createPaletteChannel({
@@ -114,6 +122,8 @@ export function applyHeroColors(id: PresetId) {
   const root = document.documentElement.style;
   root.setProperty('--heroui-primary', hslTriplet(p.primary));
   root.setProperty('--heroui-primary-foreground', '0 0% 100%');
+  root.setProperty('--heroui-primary-dark', hslTriplet(p.darkPrimary ?? p.primary));
+  root.setProperty('--heroui-primary-foreground-dark', p.darkPrimary ? '240 6% 10%' : '0 0% 100%');
   root.setProperty('--heroui-secondary', hslTriplet(p.secondary));
   root.setProperty('--heroui-secondary-foreground', '0 0% 100%');
   document.documentElement.dataset.preset = id;

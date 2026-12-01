@@ -275,16 +275,16 @@ describe('workspace (Next.js)', () => {
     await screen.findByText('$110.00');
     await userEvent.click(screen.getByRole('button', { name: 'Colour theme' }));
     const group = await screen.findByRole('radiogroup', { name: 'Colour theme' });
-    expect(within(group).getAllByRole('radio')).toHaveLength(5);
-    expect(within(group).getByRole('radio', { name: 'Aurora' }).getAttribute('aria-checked')).toBe('true');
-    await userEvent.click(within(group).getByRole('radio', { name: 'Sunset' }));
-    await waitFor(() => expect(document.documentElement.dataset.preset).toBe('sunset'));
-    expect(localStorage.getItem('divvy-preset')).toBe('sunset');
-    // Sunset primary #FF6B3D -> HeroUI HSL triplet
-    expect(document.documentElement.style.getPropertyValue('--heroui-primary')).toMatch(/^1[0-9]\.\d+ 100\.0% 6\d\.\d%$/);
+    expect(within(group).getAllByRole('radio')).toHaveLength(4);
+    expect(within(group).getByRole('radio', { name: 'Sunset' }).getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(within(group).getByRole('radio', { name: 'Ocean' }));
+    await waitFor(() => expect(document.documentElement.dataset.preset).toBe('ocean'));
+    expect(localStorage.getItem('divvy-preset')).toBe('ocean');
+    // Ocean primary #0EA5E9 -> HeroUI HSL triplet
+    expect(document.documentElement.style.getPropertyValue('--heroui-primary')).toMatch(/^19[0-9]\.\d+ 8\d\.\d% 4\d\.\d%$/);
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Colour theme' }));
-    expect((await screen.findByRole('radio', { name: 'Sunset' })).getAttribute('aria-checked')).toBe('true');
+    expect((await screen.findByRole('radio', { name: 'Ocean' })).getAttribute('aria-checked')).toBe('true');
   });
 
   it('command palette can switch themes', async () => {

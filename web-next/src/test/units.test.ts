@@ -30,11 +30,13 @@ it('format helpers', () => {
 
 import { mix, PRESETS, hslTriplet, presetOverrides } from 'src/theme/presets';
 
-it('theme presets: five palettes, valid colour maths, full palette overrides', () => {
-  expect(PRESETS.map((p) => p.id)).toEqual(['aurora', 'sunset', 'ocean', 'emerald', 'cyberpunk']);
+it('theme presets: four palettes, valid colour maths, full palette overrides', () => {
+  expect(PRESETS.map((p) => p.id)).toEqual(['sunset', 'cyberpunk', 'professional', 'ocean']);
   for (const p of PRESETS) for (const c of [p.primary, p.secondary, p.info]) expect(c).toMatch(/^#[0-9A-F]{6}$/i);
   expect(mix('#000000', '#FFFFFF', 0.5)).toBe('#808080');
   expect(mix('#5B6CFF', '#FFFFFF', 0)).toBe('#5B6CFF');
+  // Professional is black & white: its dark-mode primary is light so it stays visible on a dark page
+  expect(presetOverrides('professional').colorSchemes.dark.palette.primary.main).toBe('#F4F4F5');
   expect(hslTriplet('#FF0000')).toBe('0.0 100.0% 50.0%');
   const o = presetOverrides('ocean').colorSchemes;
   expect(o.light.palette.primary.main).toBe('#0EA5E9');

@@ -98,3 +98,9 @@ body { background: transparent !important; }
 .apexcharts-pie-area, .apexcharts-bar-area { cursor: pointer; transition: opacity 140ms ease; }
 .apexcharts-canvas:has(.apexcharts-pie-area:hover) .apexcharts-pie-area:not(:hover),
 .apexcharts-canvas:has(.apexcharts-bar-area:hover) .apexcharts-bar-area:not(:hover) { opacity: 0.38; }
+
+/* HeroUI buttons: in dark mode use the preset's dark-mode brand colour (Professional turns white on black pages). */
+html[data-color-scheme='dark'] {
+  --heroui-primary: var(--heroui-primary-dark) !important;
+  --heroui-primary-foreground: var(--heroui-primary-foreground-dark) !important;
+}
