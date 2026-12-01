@@ -10,7 +10,7 @@ import { Iconify } from 'src/components/iconify';
 
 export function MenuButton({ sx, ...other }: IconButtonProps) {
   return (
-    <IconButton sx={sx} {...other}>
+    <IconButton aria-label="Open navigation menu" sx={sx} {...other}>
       <Iconify icon="custom:menu-duotone" width={24} />
     </IconButton>
   );

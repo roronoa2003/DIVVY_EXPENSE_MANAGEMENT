@@ -59,16 +59,16 @@ export function AnalyticsWidgetSummary({
     percent === undefined ? null : (
     <Box
       sx={{
-        top: 16,
+        top: { xs: 12, sm: 16 },
         gap: 0.5,
-        right: 16,
+        right: { xs: 12, sm: 16 },
         display: 'flex',
         position: 'absolute',
         alignItems: 'center',
       }}
     >
       <Iconify width={20} icon={percent < 0 ? 'eva:trending-down-fill' : 'eva:trending-up-fill'} />
-      <Box component="span" sx={{ typography: 'subtitle2' }}>
+      <Box component="span" sx={{ typography: { xs: 'caption', sm: 'subtitle2' }, fontWeight: 600 }}>
         {percent > 0 && '+'}
         {fPercent(percent)}
       </Box>
@@ -80,7 +80,7 @@ export function AnalyticsWidgetSummary({
     <Card
       sx={[
         () => ({
-          p: 3,
+          p: { xs: 2, sm: 3 },
           position: 'relative',
           height: 1,
           overflow: 'hidden',
@@ -99,7 +99,7 @@ export function AnalyticsWidgetSummary({
       ]}
       {...other}
     >
-      <m.div whileHover={{ rotate: [0, -8, 8, -4, 0], scale: 1.12 }} transition={{ duration: 0.6 }} style={{ width: 48, height: 48, marginBottom: 24, transformOrigin: '50% 60%' }}>
+      <m.div whileHover={{ rotate: [0, -8, 8, -4, 0], scale: 1.12 }} transition={{ duration: 0.6 }} className="fx-stat-icon" style={{ transformOrigin: '50% 60%' }}>
         {icon}
       </m.div>
 
@@ -113,12 +113,13 @@ export function AnalyticsWidgetSummary({
           justifyContent: 'flex-end',
         }}
       >
-        <Box sx={{ flexGrow: 1, minWidth: 112 }}>
-          <Box sx={{ mb: 1, typography: 'subtitle2' }}>{title}</Box>
+        <Box sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 112 } }}>
+          <Box sx={{ mb: { xs: 0.5, sm: 1 }, typography: { xs: 'caption', sm: 'subtitle2' }, fontWeight: 600 }}>{title}</Box>
 
-          <Box sx={{ typography: 'h4' }}>{count ? <CountUp value={count.value} format={count.format} /> : value}</Box>
+          <Box sx={{ typography: { xs: 'h6', sm: 'h4' }, whiteSpace: 'nowrap' }}>{count ? <CountUp value={count.value} format={count.format} /> : value}</Box>
         </Box>
 
+        <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
         <Sparkline
           data={chart.series}
           categories={chart.categories}
@@ -126,6 +127,7 @@ export function AnalyticsWidgetSummary({
           color="#FFFFFF"
           label={`${title} trend`}
         />
+        </Box>
       </Box>
 
       <SvgColor

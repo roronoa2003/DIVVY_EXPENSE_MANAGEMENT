@@ -36,6 +36,8 @@ export function DashboardContent({
           flexDirection: 'column',
           pt: 'var(--layout-dashboard-content-pt)',
           pb: 'var(--layout-dashboard-content-pb)',
+          // room under the last card on phones so the DIVPAL mascot never sits on top of it
+          [theme.breakpoints.down('sm')]: { pb: 11 },
           [theme.breakpoints.up(layoutQuery)]: {
             px: 'var(--layout-dashboard-content-px)',
           },

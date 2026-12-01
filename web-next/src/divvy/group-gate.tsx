@@ -65,6 +65,7 @@ export function PageHeader({ title, subtitle, actions = true }: PageHeaderProps)
           initial="hidden"
           animate="show"
           variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.12 } } }}
+          className="fx-page-actions"
           sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap' }}
         >
           <m.div variants={btnVariants} whileHover={{ y: -3 }} whileTap={{ scale: 0.95 }}>

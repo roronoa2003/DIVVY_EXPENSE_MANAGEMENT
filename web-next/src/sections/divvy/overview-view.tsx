@@ -98,7 +98,7 @@ const Content = memo(function Content({ d, userId, allTime }: { d: GroupDetail; 
 
   return (
     <Grid container spacing={3}>
-      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+      <Grid size={{ xs: 6, md: 3 }}>
         <StaggerItem>
         <AnalyticsWidgetSummary
           title="Group spend"
@@ -110,7 +110,7 @@ const Content = memo(function Content({ d, userId, allTime }: { d: GroupDetail; 
         />
         </StaggerItem>
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+      <Grid size={{ xs: 6, md: 3 }}>
         <StaggerItem>
         <AnalyticsWidgetSummary
           title="Your share"
@@ -123,7 +123,7 @@ const Content = memo(function Content({ d, userId, allTime }: { d: GroupDetail; 
         />
         </StaggerItem>
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+      <Grid size={{ xs: 6, md: 3 }}>
         <StaggerItem>
         <AnalyticsWidgetSummary
           title={mine > 0 ? 'You are owed' : mine < 0 ? 'You owe' : 'Your balance'}
@@ -135,7 +135,7 @@ const Content = memo(function Content({ d, userId, allTime }: { d: GroupDetail; 
         />
         </StaggerItem>
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+      <Grid size={{ xs: 6, md: 3 }}>
         <StaggerItem>
         <AnalyticsWidgetSummary
           title="Expenses"

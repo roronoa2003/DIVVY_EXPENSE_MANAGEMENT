@@ -283,7 +283,9 @@ export function CommandTrigger() {
       <Box component="span" sx={{ display: { xs: 'none', md: 'inline' }, mr: 3 }}>
         Search or jump to…
       </Box>
-      <Kbd>{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
+      <Box component="span" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
+        <Kbd>{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
+      </Box>
     </ButtonBase>
   );
 }

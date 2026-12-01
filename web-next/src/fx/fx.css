@@ -104,3 +104,21 @@ html[data-color-scheme='dark'] {
   --heroui-primary: var(--heroui-primary-dark) !important;
   --heroui-primary-foreground: var(--heroui-primary-foreground-dark) !important;
 }
+
+/* Stat card icon: full size on tablets and up, smaller on phones where two cards share a row. */
+.fx-stat-icon { width: 48px; height: 48px; margin-bottom: 24px; }
+@media (max-width: 599.95px) {
+  .fx-stat-icon { width: 34px; height: 34px; margin-bottom: 12px; }
+  .fx-stat-icon > * { width: 34px !important; height: 34px !important; }
+}
+
+@media (max-width: 599.95px) {
+  .fx-page-actions { display: grid !important; grid-template-columns: 1fr 1fr; width: 100%; }
+  .fx-page-actions > :last-child { grid-column: 1 / -1; order: -1; }
+  .fx-page-actions button { width: 100%; }
+}
+
+/* iOS Safari zooms into any field under 16px when it is focused; keep phone inputs at 16px. */
+@media (max-width: 599.95px) {
+  input, textarea, select { font-size: 16px !important; }
+}

@@ -7,6 +7,8 @@ import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme } from '@mui/material/styles';
 
 import { post } from 'src/divvy/api';
 import { useDivvy } from 'src/divvy/store';
@@ -36,6 +38,9 @@ let nextId = 1;
 export function Divpal() {
   const { userId } = useDivvy();
   const [open, setOpen] = useState(false);
+  const theme = useTheme();
+  // on phones the mascot is smaller and skips the greeting bubble, so it never covers the page
+  const phone = useMediaQuery(theme.breakpoints.down('sm'));
   const [messages, setMessages] = useState<Message[]>([{ id: 0, role: 'assistant', text: GREETING.reply, reply: GREETING }]);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
@@ -246,7 +251,7 @@ export function Divpal() {
       {/* the mascot */}
       <Box sx={{ position: 'relative' }}>
         <AnimatePresence>
-          {hint && !open && (
+          {hint && !open && !phone && (
             <Box
               component={m.div}
               key="hint"
@@ -278,7 +283,7 @@ export function Divpal() {
             transition={{ type: 'spring', stiffness: 260, damping: 14, delay: 0.6 }}
             sx={{ p: 0, border: 0, cursor: 'pointer', background: 'none', display: 'block', filter: 'drop-shadow(0 10px 14px rgba(0,0,0,0.35))' }}
           >
-            <Mascot face={face} size={88} />
+            <Mascot face={face} size={phone ? 60 : 88} />
           </Box>
         </Tooltip>
       </Box>
