@@ -1,0 +1,13 @@
+/* Tailwind v4 for HeroUI components only.
+ * No preflight/reset (MUI's CssBaseline owns base styles). MUI's Emotion styles are emitted into
+ * the "mui" layer, below "utilities", so HeroUI's utility classes win on HeroUI elements only. */
+@layer theme, base, mui, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@plugin '../hero.ts';
+/* HeroUI's plugin registers its component styles itself; this keeps class scanning explicit */
+@source '../../node_modules/@heroui/theme/dist/**/*.{js,mjs}';
+@source '../';
+
+@custom-variant dark (&:where(.dark, .dark *));

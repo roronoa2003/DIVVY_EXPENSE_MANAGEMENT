@@ -1,0 +1,9 @@
+# Isolated local practice database; use scripts/db.py to select this override.
+services:
+  mysql:
+    container_name: divvy-synthetic-mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u$$MYSQL_USER -D $$MYSQL_DATABASE -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 36

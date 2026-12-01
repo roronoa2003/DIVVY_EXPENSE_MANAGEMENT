@@ -1,0 +1,100 @@
+/* ============================================================
+ * Divvy FX — tuned for smoothness.
+ * Only transform/opacity animate (GPU-composited); nothing runs continuously
+ * except the tiny live-status dot; no full-page filters or blur.
+ * ============================================================ */
+
+@keyframes fx-pop-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+/* ---- Aurora glow: drifting colour pools (transform-only animation, no blur, no repaint) ---- */
+@keyframes fx-drift-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50%      { transform: translate3d(9vw, 7vh, 0) scale(1.12); }
+}
+@keyframes fx-drift-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); }
+  50%      { transform: translate3d(-10vw, 9vh, 0) scale(0.92); }
+}
+@keyframes fx-drift-c {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.95); }
+  50%      { transform: translate3d(6vw, -8vh, 0) scale(1.1); }
+}
+.fx-aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+.fx-aurora__blob {
+  position: absolute; border-radius: 50%; will-change: transform; opacity: 0.55;
+  width: 62vmax; height: 62vmax;
+}
+.fx-aurora__blob--1 { top: -26vmax; left: -14vmax; animation: fx-drift-a 28s ease-in-out infinite;
+  background: radial-gradient(closest-side, rgba(var(--palette-primary-mainChannel) / 0.42), transparent); }
+.fx-aurora__blob--2 { top: -8vmax; right: -24vmax; animation: fx-drift-b 34s ease-in-out infinite;
+  background: radial-gradient(closest-side, rgba(var(--palette-secondary-mainChannel) / 0.36), transparent); }
+.fx-aurora__blob--3 { bottom: -34vmax; left: 18vw; animation: fx-drift-c 40s ease-in-out infinite;
+  background: radial-gradient(closest-side, rgba(var(--palette-info-mainChannel) / 0.28), transparent); }
+[data-color-scheme='dark'] .fx-aurora__blob { opacity: 0.8; }
+/* the static wash on <html> is now supplied by the glow layer; keep a light base tint only */
+
+/* Brand focus ring on every keyboard-focusable control */
+:focus-visible { outline: 2px solid var(--palette-primary-main); outline-offset: 2px; border-radius: 6px; }
+::selection { background: rgba(var(--palette-primary-mainChannel) / 0.28); }
+
+@keyframes fx-ping {
+  0%   { transform: scale(1); opacity: 0.6; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
+/* Page entrance + stagger: handled by Motion (src/fx/motion.tsx). */
+
+/* Theme wash: soft colour pools behind the whole app. Static (painted once, no animation, no blur),
+ * sized to the first screen so it never stretches or repaints while scrolling. */
+html {
+  background-repeat: no-repeat;
+  background-size: 100% 1100px;
+  background-color: var(--palette-background-default);
+  background-image:
+    radial-gradient(60% 55% at 12% 0%, rgba(var(--palette-primary-mainChannel) / 0.20), transparent 70%),
+    radial-gradient(50% 50% at 92% 8%, rgba(var(--palette-secondary-mainChannel) / 0.16), transparent 70%),
+    radial-gradient(45% 45% at 70% 60%, rgba(var(--palette-info-mainChannel) / 0.09), transparent 70%);
+}
+[data-color-scheme='dark'] html, html[data-color-scheme='dark'] {
+  background-image:
+    radial-gradient(60% 55% at 12% 0%, rgba(var(--palette-primary-mainChannel) / 0.30), transparent 70%),
+    radial-gradient(50% 50% at 92% 8%, rgba(var(--palette-secondary-mainChannel) / 0.24), transparent 70%),
+    radial-gradient(45% 45% at 70% 60%, rgba(var(--palette-info-mainChannel) / 0.12), transparent 70%);
+}
+body { background: transparent !important; }
+
+/* Gradient headline (static — no continuous animation) */
+.fx-gradient-text {
+  filter: drop-shadow(0 0 22px rgba(var(--palette-primary-mainChannel) / 0.35));
+  background-image: linear-gradient(90deg, var(--palette-primary-main), var(--palette-secondary-main) 55%, var(--palette-info-main));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Smooth colour-scheme switch — only while <ThemeToggle> is animating, never on first paint */
+.fx-theme-anim body, .fx-theme-anim .MuiPaper-root, .fx-theme-anim .MuiCard-root, .fx-theme-anim .MuiTypography-root {
+  transition: background-color 400ms ease, color 400ms ease, border-color 400ms ease;
+}
+
+.fx-confetti { position: fixed; inset: 0; z-index: 3000; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Motion tilt wrapper: the card fills it and doesn't add its own hover lift on top */
+.fx-tilt > .MuiCard-root { height: 100%; }
+.fx-tilt > .MuiCard-root:hover { transform: none; }
+
+/* Chart marks (pie slices, bars): clickable, with contrast-only hover.
+ * Pointing at one dims the others a little, so it stands out. No fill change, no zoom, nothing persists after a click. */
+.apexcharts-pie-area, .apexcharts-bar-area { cursor: pointer; transition: opacity 140ms ease; }
+.apexcharts-canvas:has(.apexcharts-pie-area:hover) .apexcharts-pie-area:not(:hover),
+.apexcharts-canvas:has(.apexcharts-bar-area:hover) .apexcharts-bar-area:not(:hover) { opacity: 0.38; }

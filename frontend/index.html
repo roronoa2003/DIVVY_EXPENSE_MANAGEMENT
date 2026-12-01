@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5cf48">
+  <title>Divvy · Shared expenses, made simple</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cpath%20d%3D%22M8%206Q24%202%2040%207L43%2037Q28%2045%207%2040L4%2020Z%22%20fill%3D%22%23f5cf48%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23393329%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20transform%3D%22rotate%28-8%2024%2024%29%22%3E%3Cpath%20d%3D%22M31%2011L30%2034M30%2022C25%2017%2014%2020%2014%2028C14%2037%2026%2037%2030%2029%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Divvy home"><img class="brand-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cpath%20d%3D%22M8%206Q24%202%2040%207L43%2037Q28%2045%207%2040L4%2020Z%22%20fill%3D%22%23f5cf48%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23393329%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20transform%3D%22rotate%28-8%2024%2024%29%22%3E%3Cpath%20d%3D%22M31%2011L30%2034M30%2022C25%2017%2014%2020%2014%2028C14%2037%2026%2037%2030%2029%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" alt="" width="38" height="38">divvy</a>
+    <div class="account"><label for="user-select">Viewing as</label><select id="user-select" disabled><option>Loading users…</option></select></div>
+  </header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-heading"><h2>Your groups</h2><span id="group-count" class="count">0</span></div>
+      <button id="new-group" class="secondary new-group" disabled>＋ Create group</button>
+      <nav id="groups" aria-label="Your groups"><p class="muted">Loading groups…</p></nav>
+    </aside>
+    <main id="main">
+      <div id="error" class="notice error" role="alert" hidden></div>
+      <div id="success" class="notice success" role="status" hidden></div>
+      <section id="empty" class="empty-state" hidden><span class="empty-mark" aria-hidden="true">↗</span><h1>No groups yet</h1><p>Create a group to start sharing expenses, or choose another account.</p></section>
+      <section id="workspace" aria-busy="true">
+        <div class="page-heading"><div><h1 id="group-title">Getting things ready…</h1><p class="muted" id="group-subtitle">Your expenses, all in one place.</p></div><div class="heading-actions"><button id="record-payment" class="secondary" disabled>Pay back</button><button id="add-expense" class="primary" disabled><span aria-hidden="true">＋</span> Add expense</button></div></div>
+        <div class="period"><span>Overview</span><div class="period-controls"><label for="period-mode">Show <select id="period-mode"><option value="all">All time</option><option value="month">Selected month</option></select></label><label id="month-label" for="month" hidden>Month <input id="month" type="month" value="2026-10" required></label></div></div>
+        <div class="stats">
+          <article class="stat"><p>Group spending</p><strong id="total">—</strong><span id="expense-count">For the selected month</span></article>
+          <article class="stat"><p>You owe</p><strong id="share">—</strong><span>Your part before repayments</span></article>
+          <article class="stat accent"><p id="balance-label">Your balance</p><strong id="balance">—</strong><span id="balance-help">After completed repayments · all time</span></article>
+        </div>
+        <div class="content-card">
+          <div class="tabs" role="tablist" aria-label="Group details">
+            <button role="tab" id="expenses-tab" aria-controls="expenses-panel" aria-selected="true" data-tab="expenses">Expenses <span id="tab-count" class="count">0</span></button>
+            <button role="tab" id="balances-tab" aria-controls="balances-panel" aria-selected="false" tabindex="-1" data-tab="balances">Balances</button>
+            <button role="tab" id="budgets-tab" aria-controls="budgets-panel" aria-selected="false" tabindex="-1" data-tab="budgets">Budgets</button>
+          </div>
+          <section id="expenses-panel" role="tabpanel" aria-labelledby="expenses-tab"><div class="section-heading"><div><h2>Shared expenses</h2><p id="list-caption">The little things, and the bigger ones.</p></div><label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Find an expense" aria-label="Search loaded expenses"></label></div><div class="table-wrap"><table><thead><tr><th>Expense</th><th>Paid by</th><th>Date</th><th class="number">Amount</th><th class="number">You owe</th></tr></thead><tbody id="expenses-body"></tbody></table></div><p id="expenses-empty" class="table-empty" hidden>No expenses in this view.</p></section>
+          <section id="balances-panel" role="tabpanel" aria-labelledby="balances-tab" hidden><div class="section-heading"><div><h2>Where everyone stands</h2><p>All expenses and completed repayments, across every month.</p></div></div><div id="balances-list" class="balances-list"></div><div class="section-heading"><div><h2>Repayment history</h2><p>Latest 100 payments · all time. Demo records only; no money is transferred.</p></div></div><div id="payments-list" class="balances-list"></div></section>
+          <section id="budgets-panel" role="tabpanel" aria-labelledby="budgets-tab" hidden><div class="section-heading"><div><h2>A little room to plan</h2><p>Spending across each budget’s full date range.</p></div></div><div id="budgets-list" class="budgets-list"></div><p id="budgets-empty" class="table-empty" hidden>No budgets in this view.</p></section>
+        </div>
+        <footer class="page-footer"><span>Divvy · CS 411 · Team 114</span></footer>
+      </section>
+    </main>
+  </div>
+  <dialog id="expense-dialog" aria-labelledby="dialog-title">
+    <form id="expense-form">
+      <div class="dialog-heading"><div><p class="eyebrow">KEEP IT SIMPLE</p><h2 id="dialog-title">Add an expense</h2></div><button type="button" id="close-dialog" class="icon-button" aria-label="Close expense form">×</button></div>
+      <p class="muted" id="payer-note"></p>
+      <div id="form-error" class="notice error" role="alert" hidden></div>
+      <label>Description<input name="description" placeholder="e.g. Dinner after class" maxlength="255" required></label>
+      <div class="form-row"><label>Amount ($)<input name="amount" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="0.00" required></label><label>Date<input name="date" type="date" required></label></div>
+      <label>Category<select name="category"><option>Dining</option><option>Groceries</option><option>Utilities</option><option>Travel</option><option>Supplies</option><option>Other</option></select></label>
+      <fieldset><legend>Split equally between</legend><div id="participants" class="participants"></div></fieldset>
+      <p class="split-note" id="split-note">Any extra cents are distributed so the shares add up exactly.</p>
+      <div class="dialog-actions"><button type="button" id="cancel-expense" class="secondary">Cancel</button><button class="primary" type="submit" id="save-expense">Save expense</button></div>
+    </form>
+  </dialog>
+  <dialog id="payment-dialog" aria-labelledby="payment-title">
+    <form id="payment-form">
+      <div class="dialog-heading"><div><p class="eyebrow">SETTLE UP</p><h2 id="payment-title">Pay back a member</h2></div><button type="button" id="close-payment" class="icon-button" aria-label="Close repayment form">×</button></div>
+      <p class="muted" id="payment-note"></p>
+      <p class="split-note">Demo only. This records a completed repayment in your group; it does not transfer real money.</p>
+      <div id="payment-error" class="notice error" role="alert" hidden></div>
+      <div id="payment-fields"><label>Pay to<select id="payment-payee" name="payee_id" required></select></label>
+      <label>Repayment amount ($)<input id="payment-amount" name="amount" type="number" min="0.01" step="0.01" required></label>
+      <p class="muted" id="payment-limit"></p></div>
+      <div class="dialog-actions"><button type="button" id="cancel-payment" class="secondary">Cancel</button><button class="primary" type="submit" id="save-payment">Record demo payment</button></div>
+    </form>
+  </dialog>
+  <dialog id="group-dialog" aria-labelledby="group-dialog-title">
+    <form id="group-form">
+      <div class="dialog-heading"><h2 id="group-dialog-title">Create a group</h2><button type="button" id="close-group" class="icon-button" aria-label="Close group form">×</button></div>
+      <p id="group-creator" class="muted"></p>
+      <div id="group-error" class="notice error" role="alert" hidden></div>
+      <label>Group name<input name="name" maxlength="100" placeholder="e.g. Apartment groceries" required></label>
+      <label>Group type<select name="type"><option value="friends">Friends</option><option value="roommates">Roommates</option><option value="family">Family</option><option value="travel">Travel</option><option value="project">Project</option></select></label>
+      <fieldset><legend>Add members</legend><label class="member-search">Find a person<input id="member-search" type="search" placeholder="Search by name"></label><p class="muted" id="member-count"></p><div id="group-members" class="member-picker"></div></fieldset>
+      <div class="dialog-actions"><button type="button" id="cancel-group" class="secondary">Cancel</button><button id="save-group" type="submit" class="primary">Create group</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

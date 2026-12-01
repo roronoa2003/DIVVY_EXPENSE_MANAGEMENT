@@ -1,0 +1,22 @@
+{
+  "seed": 1166308884584881303,
+  "users": 100,
+  "groups": 40,
+  "expenses": 1600,
+  "as_of": "2026-10-28",
+  "rows": {
+    "Users": 100,
+    "Groups": 40,
+    "GroupMembers": 260,
+    "Expenses": 1600,
+    "ExpenseSplits": 6732,
+    "Receipts": 1234,
+    "ReceiptItems": 5013,
+    "ItemAssignments": 14008,
+    "Payments": 2204,
+    "Budgets": 114,
+    "RecurringExpenses": 61
+  },
+  "sha256": "fb2cf81f879979f504b469a9ccf65c6416b6104b7408aed9cba33f4a75a42b69",
+  "source": "Entirely synthetic; no real people, receipts, or merchants."
+}

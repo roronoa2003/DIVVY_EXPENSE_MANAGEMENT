@@ -1,0 +1,239 @@
+import type { GroupDetail } from 'src/divvy/types';
+
+import { memo } from 'react';
+
+import Box from '@mui/material/Box';
+import Card from '@mui/material/Card';
+import Grid from '@mui/material/Grid';
+import { useTheme } from '@mui/material/styles';
+import Typography from '@mui/material/Typography';
+import CardHeader from '@mui/material/CardHeader';
+import LinearProgress from '@mui/material/LinearProgress';
+
+import { useDivvy } from 'src/divvy/store';
+import { StaggerItem } from 'src/fx/motion';
+import { GroupGate } from 'src/divvy/group-gate';
+import { money, shortDate, monthlySeries, spendByCategory } from 'src/divvy/format';
+
+import { AnalyticsOrderTimeline } from '../overview/analytics-order-timeline';
+import { AnalyticsCurrentVisits } from '../overview/analytics-current-visits';
+import { AnalyticsWebsiteVisits } from '../overview/analytics-website-visits';
+import { AnalyticsWidgetSummary } from '../overview/analytics-widget-summary';
+import { AnalyticsConversionRates } from '../overview/analytics-conversion-rates';
+
+// ----------------------------------------------------------------------
+
+const trend = (v: number[]) => {
+  const [a, b] = v.slice(-2).reverse();
+  return v.length >= 2 && b ? ((a - b) / b) * 100 : undefined;
+};
+const STATUS_TYPE: Record<string, string> = { completed: 'order2', pending: 'order4', rejected: 'order5' };
+
+export function OverviewView() {
+  const { userId, period } = useDivvy();
+  return (
+    <GroupGate title="Overview">
+      {(d) => <Content d={d} userId={userId} allTime={period.mode === 'all'} />}
+    </GroupGate>
+  );
+}
+
+// Memoised so ApexCharts only re-render when the data changes, not on unrelated store updates.
+const Content = memo(function Content({ d, userId, allTime }: { d: GroupDetail; userId: number | null; allTime: boolean }) {
+  const theme = useTheme();
+  const series = monthlySeries(d.expenses);
+  const categories = spendByCategory(d.expenses);
+  const mine = Number(d.balances.find((b) => b.id === userId)?.balance || 0);
+  const scope = allTime ? 'All time' : 'Selected month';
+  const balances = [...d.balances].sort((a, b) => Number(b.balance) - Number(a.balance)).slice(0, 10);
+  const capped = d.summary.count > d.expenses.length;
+
+  return (
+    <Grid container spacing={3}>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+        <StaggerItem>
+        <AnalyticsWidgetSummary
+          title="Group spend"
+          value={money(d.summary.total)}
+          count={{ value: Number(d.summary.total), format: money }}
+          percent={trend(series.total)}
+          icon={<img alt="Group spend" src="/assets/icons/glass/ic-glass-bag.svg" />}
+          chart={{ categories: series.categories, series: series.total }}
+        />
+        </StaggerItem>
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+        <StaggerItem>
+        <AnalyticsWidgetSummary
+          title="Your share"
+          value={money(d.summary.your_share)}
+          count={{ value: Number(d.summary.your_share), format: money }}
+          percent={trend(series.share)}
+          color="secondary"
+          icon={<img alt="Your share" src="/assets/icons/glass/ic-glass-users.svg" />}
+          chart={{ categories: series.categories, series: series.share }}
+        />
+        </StaggerItem>
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+        <StaggerItem>
+        <AnalyticsWidgetSummary
+          title={mine > 0 ? 'You are owed' : mine < 0 ? 'You owe' : 'Your balance'}
+          value={mine === 0 ? 'Settled' : money(Math.abs(mine))}
+          count={mine === 0 ? undefined : { value: Math.abs(mine), format: money }}
+          color={mine < 0 ? 'error' : 'success'}
+          icon={<img alt="Balance" src="/assets/icons/glass/ic-glass-buy.svg" />}
+          chart={{ categories: balances.map((b) => b.name), series: balances.map((b) => Number(b.balance)), format: money }}
+        />
+        </StaggerItem>
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+        <StaggerItem>
+        <AnalyticsWidgetSummary
+          title="Expenses"
+          value={String(d.summary.count)}
+          count={{ value: d.summary.count, format: (n) => String(Math.round(n)) }}
+          color="warning"
+          icon={<img alt="Expenses" src="/assets/icons/glass/ic-glass-message.svg" />}
+          chart={{
+            categories: series.categories,
+            series: series.count,
+            format: (n: number) => `${n} expense${n === 1 ? '' : 's'}`,
+          }}
+        />
+        </StaggerItem>
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6, lg: 4 }}>
+        <StaggerItem>
+        {categories.length ? (
+          <AnalyticsCurrentVisits
+            title="Spend by category"
+            subheader={`${scope}${capped ? ` · latest ${d.expenses.length} expenses` : ''}`}
+            chart={{ series: categories.slice(0, 6) }}
+          />
+        ) : (
+          <EmptyCard title="Spend by category" text="No expenses yet." />
+        )}
+        </StaggerItem>
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6, lg: 8 }}>
+        <StaggerItem>
+        <AnalyticsWebsiteVisits
+          title="Monthly spend"
+          subheader="Group total vs. your share"
+          chart={{
+            categories: series.categories,
+            series: [
+              { name: 'Group total', data: series.total },
+              { name: 'Your share', data: series.share },
+            ],
+          }}
+        />
+        </StaggerItem>
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6, lg: 8 }}>
+        <StaggerItem>
+        <AnalyticsConversionRates
+          title="Member balances"
+          subheader="Positive = owed money, negative = owes the group"
+          chart={{
+            categories: balances.map((b) => b.name),
+            series: [{ name: 'Balance', data: balances.map((b) => Number(b.balance)) }],
+            options: {
+              // A shared tooltip is not supported on horizontal bars; per-bar tooltips are.
+              tooltip: { shared: false, intersect: false, y: { formatter: (v: number) => money(v), title: { formatter: () => '' } } },
+              dataLabels: { enabled: false },
+              legend: { show: false },
+              plotOptions: {
+                bar: {
+                  horizontal: true,
+                  borderRadius: 3,
+                  barHeight: '55%',
+                  colors: {
+                    ranges: [
+                      { from: -1e9, to: -0.005, color: theme.palette.error.main },
+                      { from: 0.005, to: 1e9, color: theme.palette.success.main },
+                    ],
+                  },
+                },
+              },
+            },
+          }}
+        />
+        </StaggerItem>
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6, lg: 4 }}>
+        <StaggerItem>
+        {d.payments.length ? (
+          <AnalyticsOrderTimeline
+            title="Recent repayments"
+            list={d.payments.slice(0, 5).map((p) => ({
+              id: String(p.id),
+              type: STATUS_TYPE[p.status] ?? 'order1',
+              title: `${p.payer ?? 'Former member'} → ${p.payee ?? 'Former member'} · ${money(p.amount)}`,
+              time: p.date,
+            }))}
+          />
+        ) : (
+          <EmptyCard title="Recent repayments" text="No repayments yet." />
+        )}
+        </StaggerItem>
+      </Grid>
+
+      <Grid size={12}>
+        <StaggerItem>
+        <Card>
+          <CardHeader title="Budgets" subheader={d.budgets.length ? undefined : 'No budgets for this period'} />
+          <Box sx={{ p: 3, pt: 1, display: 'grid', gap: 3, gridTemplateColumns: { md: 'repeat(2, 1fr)' } }}>
+            {d.budgets.map((b, i) => {
+              const limit = Number(b.limit);
+              const spent = Number(b.spent);
+              const pct = limit ? (spent / limit) * 100 : 0;
+              return (
+                <Box key={`${b.category}-${b.start}-${i}`}>
+                  <Box
+                    sx={{
+                      mb: 0.75,
+                      gap: 0.25,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'baseline',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <Typography variant="subtitle2" sx={{ mr: 2 }}>
+                      {b.category}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      {money(spent)} of {money(limit)} · {shortDate(b.start)} – {shortDate(b.end)}
+                    </Typography>
+                  </Box>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.min(100, pct)}
+                    color={spent > limit ? 'error' : pct >= 80 ? 'warning' : 'success'}
+                    aria-label={`${b.category} budget used`}
+                  />
+                </Box>
+              );
+            })}
+          </Box>
+        </Card>
+        </StaggerItem>
+      </Grid>
+    </Grid>
+  );
+});
+
+function EmptyCard({ title, text }: { title: string; text: string }) {
+  return (
+    <Card sx={{ height: 1 }}>
+      <CardHeader title={title} />
+      <Typography sx={{ p: 3, color: 'text.secondary' }}>{text}</Typography>
+    </Card>
+  );
+}
