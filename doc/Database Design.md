@@ -8,7 +8,7 @@ The existing schema from `stage3-local-mysql` (commit `44b9914`) was loaded unch
 
 ## DDL
 
-These are the exact table definitions from `sql/schema.sql`, which Docker executes on first initialization of an empty database volume. They implement the 11 Stage 2 entities with primary keys, foreign keys, required fields, and unique constraints. Foreign-key actions preserve the team's existing deletion rules. No schema changes or additional indexes were made for this synthetic-data contribution.
+These are the exact table definitions from `database/sql/schema.sql`, which Docker executes on first initialization of an empty database volume. They implement the 11 Stage 2 entities with primary keys, foreign keys, required fields, and unique constraints. Foreign-key actions preserve the team's existing deletion rules. No schema changes or additional indexes were made for this synthetic-data contribution.
 
 ```sql
 CREATE TABLE Users (
@@ -150,7 +150,7 @@ Budgets use the current calendar month's spending with varied limits, including 
 
 This is still entirely synthetic data, not a real-world dataset. The current sample has 366 expenses without receipts and 292 without location data. Digital recurring bills intentionally have no physical location, and a small random fraction of other expenses omit it. Receipt image URLs stay NULL because no actual image files are supplied; available receipt text is labeled synthetic. Emails use example.invalid, password fields are disabled markers, and locations are fictional. Different habits make the sample more useful for queries, but they are simplified assumptions about people.
 
-The existing teammate queries are preserved in `doc/Queries.md`. Additional examples in `sql/explore_sample_data.sql` show user spending, category budgets, outstanding balances, and one user's history. These examples do not replace the required screenshots or indexing experiments.
+The existing teammate queries are preserved in `doc/Queries.md`. Additional examples in `database/sql/explore_sample_data.sql` show user spending, category budgets, outstanding balances, and one user's history. These examples do not replace the required screenshots or indexing experiments.
 
 ## Verified row counts
 
@@ -170,7 +170,7 @@ The included seed contains **31,366 rows**. Users has 100 rows, as requested. Ex
 | Budgets | 114 |
 | RecurringExpenses | 61 |
 
-Run `python3 scripts/db.py counts`, or execute these queries in a MySQL client:
+Run `python3 database/scripts/db.py counts`, or execute these queries in a MySQL client:
 
 ```sql
 SELECT 'Users' AS table_name, COUNT(*) AS row_count FROM `Users`
@@ -198,9 +198,9 @@ SELECT 'RecurringExpenses' AS table_name, COUNT(*) AS row_count FROM `RecurringE
 
 ## Verification and evidence
 
-`python3 scripts/db.py verify` reports the MySQL version, selected database, connected user, and all table counts. It checks all 17 foreign-key relationships for missing parents, checks group membership for creators and transaction participants, verifies positive amounts and valid date ranges, rejects duplicate expense participants, and checks the arithmetic between items, assignments, receipts, and splits. Additional checks verify unique names, varied activity, inactive accounts, membership before participation, and payment balances at each transaction's timestamp. Weekly, monthly, and yearly schedules are compared against posted bills and their next dates. Six Python tests cover variety, money and payment history, account and membership dates, reproducibility, recurring history, and calendar edge cases. The generator checks run on three different random seeds. All checks passed with zero violations on the loaded default dataset. The actual output is saved locally in `generated/verification.txt`; regenerate it when the data changes. A repeat load still refuses existing rows without modifying them.
+`python3 database/scripts/db.py verify` reports the MySQL version, selected database, connected user, and all table counts. It checks all 17 foreign-key relationships for missing parents, checks group membership for creators and transaction participants, verifies positive amounts and valid date ranges, rejects duplicate expense participants, and checks the arithmetic between items, assignments, receipts, and splits. Additional checks verify unique names, varied activity, inactive accounts, membership before participation, and payment balances at each transaction's timestamp. Weekly, monthly, and yearly schedules are compared against posted bills and their next dates. Six Python tests cover variety, money and payment history, account and membership dates, reproducibility, recurring history, and calendar edge cases. The generator checks run on three different random seeds. All checks passed with zero violations on the loaded default dataset. The actual output is saved locally in `generated/verification.txt`; regenerate it when the data changes. A repeat load still refuses existing rows without modifying them.
 
-For the connection screenshot required by the rubric, run `python3 scripts/db.py shell` and then `SELECT VERSION(), DATABASE(), CURRENT_USER();`. For row-count evidence, run `python3 scripts/db.py counts`. Capture actual terminal screenshots and add them to the team's submission. The saved text output is useful evidence but is not a substitute for the requested screenshots. Do not include credentials in screenshots.
+For the connection screenshot required by the rubric, run `python3 database/scripts/db.py shell` and then `SELECT VERSION(), DATABASE(), CURRENT_USER();`. For row-count evidence, run `python3 database/scripts/db.py counts`. Capture actual terminal screenshots and add them to the team's submission. The saved text output is useful evidence but is not a substitute for the requested screenshots. Do not include credentials in screenshots.
 
 ## Remaining team deliverables
 

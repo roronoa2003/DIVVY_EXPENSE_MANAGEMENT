@@ -4,11 +4,12 @@ import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import receipts
-import server
-import server_expenses
-from server import RequestError
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.api import dependencies
+from backend.core import auth, database
+from backend.core.errors import RequestError
+from backend.integrations import receipts
+from backend.services import expenses
 
 PEOPLE = [{'id': 1, 'name': 'Ann'}, {'id': 2, 'name': 'Bo'}, {'id': 3, 'name': 'Cy'}]
 
@@ -90,30 +91,30 @@ class DetailedExpenseTests(unittest.TestCase):
         return d
 
     def test_custom_splits_must_add_up(self):
-        e = server.validate_detailed_expense(self.base(splits=[{'user_id': 1, 'amount': '10.00'}, {'user_id': 2, 'amount': '6.62'}]), 1)
+        e = expenses.validate_detailed_expense(self.base(splits=[{'user_id': 1, 'amount': '10.00'}, {'user_id': 2, 'amount': '6.62'}]), 1)
         self.assertEqual(e['payer'], 2)
         with self.assertRaises(RequestError):
-            server.validate_detailed_expense(self.base(splits=[{'user_id': 1, 'amount': '10.00'}]), 1)
+            expenses.validate_detailed_expense(self.base(splits=[{'user_id': 1, 'amount': '10.00'}]), 1)
         with self.assertRaises(RequestError):
-            server.validate_detailed_expense(self.base(splits=[{'user_id': 1, 'amount': '8.31'}, {'user_id': 1, 'amount': '8.31'}]), 1)
+            expenses.validate_detailed_expense(self.base(splits=[{'user_id': 1, 'amount': '8.31'}, {'user_id': 1, 'amount': '8.31'}]), 1)
 
     def test_receipt_items_must_reconcile(self):
         ok = {'merchant': 'Cafe', 'ocr_text': 'TOTAL 16.62', 'items': [
             {'name': 'Latte', 'quantity': 2, 'unit_price': '5.50', 'assignments': [{'user_id': 1, 'amount': '11.00'}]},
             {'name': 'Rest', 'quantity': 1, 'unit_price': '5.62', 'assignments': [{'user_id': 2, 'amount': '2.81'}, {'user_id': 3, 'amount': '2.81'}]}]}
-        e = server.validate_detailed_expense(self.base(receipt=ok), 1)
+        e = expenses.validate_detailed_expense(self.base(receipt=ok), 1)
         self.assertEqual(e['splits'], [(1, Decimal('11.00')), (2, Decimal('2.81')), (3, Decimal('2.81'))])
         bad_item = {**ok, 'items': [{**ok['items'][0], 'assignments': [{'user_id': 1, 'amount': '10.00'}]}, ok['items'][1]]}
         with self.assertRaises(RequestError):
-            server.validate_detailed_expense(self.base(receipt=bad_item), 1)
+            expenses.validate_detailed_expense(self.base(receipt=bad_item), 1)
         with self.assertRaises(RequestError):
-            server.validate_detailed_expense(self.base(amount='20.00', receipt=ok), 1)
+            expenses.validate_detailed_expense(self.base(amount='20.00', receipt=ok), 1)
         with self.assertRaises(RequestError):
-            server.validate_detailed_expense(self.base(category='Made up', receipt=ok), 1)
+            expenses.validate_detailed_expense(self.base(category='Made up', receipt=ok), 1)
         with self.assertRaises(RequestError):
-            server.validate_detailed_expense(self.base(date='2999-01-01', receipt=ok), 1)
+            expenses.validate_detailed_expense(self.base(date='2999-01-01', receipt=ok), 1)
 
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.get_connection')
     def test_outsiders_cannot_save_or_analyse(self, get_connection):
         cursor = MagicMock()
         cursor.fetchone.side_effect = [{'member': 0}, {'member': 0}]
@@ -121,14 +122,14 @@ class DetailedExpenseTests(unittest.TestCase):
         connection.cursor.return_value.__enter__.return_value = cursor
         get_connection.return_value = connection
         with self.assertRaises(RequestError) as error:
-            server.create_detailed_expense(1, 5, self.base(splits=[{'user_id': 1, 'amount': '16.62'}]))
+            expenses.create_detailed_expense(1, 5, self.base(splits=[{'user_id': 1, 'amount': '16.62'}]))
         self.assertEqual(error.exception.status, 403)
         with self.assertRaises(RequestError) as error:
-            server.analyze_receipt(1, 5, {'text': 'TOTAL 5.00', 'participants': [1]})
+            expenses.analyze_receipt(1, 5, {'text': 'TOTAL 5.00', 'participants': [1]})
         self.assertEqual(error.exception.status, 403)
 
-    @patch('server.database.transaction')
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.transaction')
+    @patch('backend.core.database.get_connection')
     def test_saving_a_receipt_writes_every_table_in_one_transaction(self, get_connection, transaction):
         member_cursor, group_cursor = MagicMock(), MagicMock()
         member_cursor.fetchone.return_value = {'member': 1}
@@ -148,8 +149,8 @@ class DetailedExpenseTests(unittest.TestCase):
         transaction.return_value.__enter__.return_value = write_connection
         receipt = {'merchant': 'Cafe', 'ocr_text': "Sam's TOTAL 4.00", 'items': [
             {'name': 'Tea', 'quantity': 1, 'unit_price': '4.00', 'assignments': [{'user_id': 1, 'amount': '2.00'}, {'user_id': 2, 'amount': '2.00'}]}]}
-        with patch('server_expenses.after_expense_saved'):
-            result = server.create_detailed_expense(
+        with patch('backend.services.expenses.after_expense_saved'):
+            result = expenses.create_detailed_expense(
                 1, 1, self.base(amount='4.00', payer_id=1, receipt=receipt),
             )
         self.assertEqual(result, {'id': 7, 'receipt_id': 7})
@@ -167,17 +168,12 @@ class DetailedExpenseTests(unittest.TestCase):
 
 
 class ProxyIdentityTests(unittest.TestCase):
-    def handler(self, headers):
-        h = server.Handler.__new__(server.Handler)
-        h.headers = headers
-        return h
-
     def test_proxy_header_requires_the_shared_secret(self):
-        secret = server.auth.proxy_secret()
-        self.assertEqual(self.handler({'X-Divvy-Proxy-Key': secret, 'X-Divvy-User': '42'}).session_user(), 42)
-        self.assertIsNone(self.handler({'X-Divvy-Proxy-Key': 'wrong', 'X-Divvy-User': '42'}).session_user())
-        self.assertIsNone(self.handler({'X-Divvy-Proxy-Key': secret, 'X-Divvy-User': '1 OR 1=1'}).session_user())
-        self.assertIsNone(self.handler({'X-Divvy-Proxy-Key': secret}).session_user())
+        with patch.object(auth, 'proxy_secret', return_value='shared'):
+            self.assertEqual(dependencies.current_user('shared', '42', None), 42)
+            for key, user in (('wrong', '42'), ('shared', '1 OR 1=1'), ('shared', None)):
+                with self.subTest(key=key, user=user), self.assertRaises(RequestError):
+                    dependencies.current_user(key, user, None)
 
 
 if __name__ == '__main__':

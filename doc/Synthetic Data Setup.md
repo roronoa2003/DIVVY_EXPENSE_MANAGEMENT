@@ -8,7 +8,7 @@ In Terminal:
 
 ```bash
 cd /Users/justinlauinger/Documents/CS411/fa26-cs411-team114-114
-python3 scripts/db.py shell
+python3 database/scripts/db.py shell
 ```
 
 At the `mysql>` prompt, try:
@@ -22,7 +22,7 @@ SELECT * FROM Expenses LIMIT 15;
 To show all table counts from your Mac terminal:
 
 ```bash
-python3 scripts/db.py counts
+python3 database/scripts/db.py counts
 ```
 
 Type `exit` to leave MySQL. No separate MySQL client, Python package, or paid cloud account is needed: the MySQL client runs inside Docker. The helper connects without displaying a password.
@@ -47,16 +47,16 @@ Run these commands from the repository folder:
 colima start
 
 # Start MySQL, or wait for it to become ready:
-python3 scripts/db.py up
+python3 database/scripts/db.py up
 
 # Show running status:
-python3 scripts/db.py status
+python3 database/scripts/db.py status
 
 # Check counts, foreign keys, and expense arithmetic:
-python3 scripts/db.py verify
+python3 database/scripts/db.py verify
 
 # Stop MySQL when you are done; this keeps the data:
-python3 scripts/db.py stop
+python3 database/scripts/db.py stop
 ```
 
 If port 3306 is already occupied, stop the other local database deliberately before starting this one. Do not delete another database or its volume. The container's schema initialization runs only when its database volume is empty; changing `schema.sql` later does not automatically change existing tables.
@@ -66,9 +66,9 @@ If port 3306 is already occupied, stop the other local database deliberately bef
 Install Python 3 and Docker with Compose, then run from this repository:
 
 ```bash
-python3 scripts/db.py up
-python3 scripts/db.py load
-python3 scripts/db.py verify
+python3 database/scripts/db.py up
+python3 database/scripts/db.py load
+python3 database/scripts/db.py verify
 ```
 
 The load command refuses to run if any of the 11 tables already contains rows. It never truncates or deletes data. All inserts run in one transaction, with foreign-key checks enabled. This makes accidental repeat loads safe: a second attempt stops without adding duplicates.
@@ -80,13 +80,13 @@ The generator defaults to 100 users, 40 groups, and 1,600 expenses. A new run ch
 To reproduce the currently included rows:
 
 ```bash
-python3 scripts/generate_synthetic.py --users 100 --groups 40 --expenses 1600 --seed 1166308884584881303 --as-of 2026-10-28
+python3 database/scripts/generate_synthetic.py --users 100 --groups 40 --expenses 1600 --seed 1166308884584881303 --as-of 2026-10-28
 ```
 
 To create a new random example in a separate file without altering the database:
 
 ```bash
-python3 scripts/generate_synthetic.py --users 20 --groups 5 --expenses 200 --output generated/small_example.sql
+python3 database/scripts/generate_synthetic.py --users 20 --groups 5 --expenses 200 --output generated/small_example.sql
 ```
 
 Only `generated/synthetic_seed.sql` is used by `db.py load`. Regenerating a file does not update rows already imported into MySQL. The loader needs empty tables and will refuse to overwrite an existing database. When the included snapshot gets old, active recurring dates can become past-due; regenerate with a current date in a fresh database if testing upcoming schedules.
@@ -97,14 +97,14 @@ Run the generator's regression checks with `python3 -m unittest discover -s test
 
 | File | Purpose |
 | --- | --- |
-| `sql/schema.sql` | Existing DDL: defines columns, keys, and relationships. |
-| `scripts/generate_synthetic.py` | Your repeatable synthetic row generator. Uses only Python's standard library. |
+| `database/sql/schema.sql` | Existing DDL: defines columns, keys, and relationships. |
+| `database/scripts/generate_synthetic.py` | Your repeatable synthetic row generator. Uses only Python's standard library. |
 | `generated/synthetic_seed.sql` | Generated INSERT statements for all tables. Included in Git so teammates can load the exact same rows without regenerating them. |
 | `generated/synthetic_seed.json` | Row counts, random seed, and SQL checksum. |
-| `scripts/db.py` | Starts MySQL, loads rows, opens a SQL prompt, and checks data. |
-| `compose.synthetic.yaml` | Names the isolated container and supplies a readiness check. |
-| `sql/count_rows.sql` | The COUNT queries for coursework evidence. |
-| `sql/explore_sample_data.sql` | Example queries that show connected user activity, budgets, and balances. |
+| `database/scripts/db.py` | Starts MySQL, loads rows, opens a SQL prompt, and checks data. |
+| `database/compose.synthetic.yaml` | Names the isolated container and supplies a readiness check. |
+| `database/sql/count_rows.sql` | The COUNT queries for coursework evidence. |
+| `database/sql/explore_sample_data.sql` | Example queries that show connected user activity, budgets, and balances. |
 | `doc/Database Design.md` | DDL, counts, generation method, verification, and remaining group deliverables. |
 | `generated/verification.txt` | Actual local verification output; text evidence, not a screenshot. |
 
@@ -120,7 +120,7 @@ Receipts cover 1,234 expenses, leaving 366 without receipts. Their items determi
 
 The names, merchants, receipt text, addresses, and coordinates are fictional. Receipt image URLs are NULL because no images are included. Payments are group settlements, not bill-specific reimbursements: the schema has no expense_id on Payments. These limitations are kept explicit rather than adding fake image links or changing the team's schema.
 
-Use `python3 scripts/db.py examples` to explore spending and balances. Your teammate's queries in `doc/Queries.md` remain unchanged.
+Use `python3 database/scripts/db.py examples` to explore spending and balances. Your teammate's queries in `doc/Queries.md` remain unchanged.
 
 ## Stage 3 scope
 

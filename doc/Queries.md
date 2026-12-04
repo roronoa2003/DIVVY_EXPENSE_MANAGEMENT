@@ -1,6 +1,6 @@
 # Divvy Queries
 
-These queries target the MySQL schema in [`sql/schema.sql`](../sql/schema.sql).
+These queries target the MySQL schema in [`database/sql/schema.sql`](../database/sql/schema.sql).
 Replace `1` with the desired `group_id`. The examples use half-open date
 ranges (`>=` the start and `<` the day after the end), which is safe for the
 `TIMESTAMP` column used by `Expenses.expense_date`.
@@ -148,8 +148,8 @@ open-ended budgets are allowed, the date predicates should explicitly handle
 Start the database and open the MySQL shell:
 
 ```bash
-python3 scripts/db.py up
-python3 scripts/db.py shell
+python3 database/scripts/db.py up
+python3 database/scripts/db.py shell
 ```
 
 For a wide result, append `\G` instead of `;` to display one row vertically:

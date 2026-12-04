@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from scripts import database
+from backend.core import database
 
 
 class FakeCursor:

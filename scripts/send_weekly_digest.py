@@ -18,17 +18,18 @@ from datetime import datetime
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import reminders  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from backend.core.legacy_mysql import mysql  # noqa: E402
+from backend.integrations import reminders  # noqa: E402
+
 PREVIEW_DIR = ROOT / 'mail-preview'
 
 
 def database():
-    """The same MySQL access path the API uses (docker exec into the Divvy container)."""
-    import server  # imported lazily so --print-schedule works without Docker
-    return server.mysql
+    """Return the MySQL CLI callback used by the legacy mail integration."""
+    return mysql
 
 
 def all_user_ids(mysql):

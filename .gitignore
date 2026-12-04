@@ -23,4 +23,4 @@ node_modules/
 dist/
 *.tsbuildinfo
 .env.local
-web-next/public/tesseract/
+frontend/public/tesseract/

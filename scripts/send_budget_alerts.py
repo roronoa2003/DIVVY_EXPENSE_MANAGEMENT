@@ -21,16 +21,15 @@ from datetime import date, datetime
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import budget_alerts  # noqa: E402
-import reminders  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from backend.core.legacy_mysql import mysql  # noqa: E402
+from backend.integrations import budget_alerts, reminders  # noqa: E402
 
 
 def database():
-    import server  # lazy: --print-schedule and --reset-state work without Docker
-    return server.mysql
+    return mysql
 
 
 def schedule_help():

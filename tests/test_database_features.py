@@ -5,51 +5,52 @@ import unittest
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import server
-import server_expenses
-import server_payments
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.core import database
+from backend.core.errors import RequestError
+from backend.core.legacy_mysql import MYSQL_CONTAINER
+from backend.services import expenses, payments
 
 
 class ExpenseEditTests(unittest.TestCase):
     """Update, delete and search, with the database mocked."""
 
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.get_connection')
     def test_only_the_payer_can_edit(self, get_connection):
         cursor = MagicMock()
         cursor.fetchone.return_value = {'payer': 99, 'amount': Decimal('10.00'), 'has_receipt': 0}
         connection = MagicMock()
         connection.cursor.return_value.__enter__.return_value = cursor
         get_connection.return_value = connection
-        with patch('server_expenses.require_member'):
-            with self.assertRaises(server.RequestError) as caught:
-                server.update_expense(1, 5, 7, {'description': 'x', 'category': 'Dining', 'amount': '10.00'})
+        with patch('backend.services.expenses.require_member'):
+            with self.assertRaises(RequestError) as caught:
+                expenses.update_expense(1, 5, 7, {'description': 'x', 'category': 'Dining', 'amount': '10.00'})
         self.assertEqual(caught.exception.status, 403)
 
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.get_connection')
     def test_only_the_payer_can_delete(self, get_connection):
         cursor = MagicMock()
         cursor.fetchone.return_value = {'payer': 99, 'amount': Decimal('10.00'), 'has_receipt': 0}
         connection = MagicMock()
         connection.cursor.return_value.__enter__.return_value = cursor
         get_connection.return_value = connection
-        with patch('server_expenses.require_member'):
-            with self.assertRaises(server.RequestError) as caught:
-                server.delete_expense(1, 5, 7)
+        with patch('backend.services.expenses.require_member'):
+            with self.assertRaises(RequestError) as caught:
+                expenses.delete_expense(1, 5, 7)
         self.assertEqual(caught.exception.status, 403)
         self.assertEqual(cursor.execute.call_count, 1)  # looked it up, never ran a DELETE
 
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.get_connection')
     def test_edit_validates_before_touching_the_database(self, get_connection):
         for body in ({'description': '', 'category': 'Dining', 'amount': '5'},
                      {'description': 'ok', 'category': 'Nonsense', 'amount': '5'},
                      {'description': 'ok', 'category': 'Dining', 'amount': '-5'}):
-            with self.assertRaises(server.RequestError):
-                server.update_expense(1, 5, 7, body)
+            with self.assertRaises(RequestError):
+                expenses.update_expense(1, 5, 7, body)
         get_connection.assert_not_called()
 
-    @patch('server.database.transaction')
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.transaction')
+    @patch('backend.core.database.get_connection')
     def test_new_amount_is_resplit_in_one_transaction(self, get_connection, transaction):
         own_cursor, split_cursor, write_cursor = MagicMock(), MagicMock(), MagicMock()
         own_cursor.fetchone.return_value = {
@@ -65,8 +66,8 @@ class ExpenseEditTests(unittest.TestCase):
         write_connection = MagicMock()
         write_connection.cursor.return_value.__enter__.return_value = write_cursor
         transaction.return_value.__enter__.return_value = write_connection
-        with patch('server_expenses.require_member'), patch('server_expenses.after_expense_saved'):
-            server.update_expense(1, 5, 7, {'description': 'Pizza', 'category': 'Dining', 'amount': '10.01'})
+        with patch('backend.services.expenses.require_member'), patch('backend.services.expenses.after_expense_saved'):
+            expenses.update_expense(1, 5, 7, {'description': 'Pizza', 'category': 'Dining', 'amount': '10.01'})
         self.assertIn('UPDATE Expenses', write_cursor.execute.call_args_list[1].args[0])
         self.assertIn('DELETE FROM ExpenseSplits', write_cursor.execute.call_args_list[2].args[0])
         write_cursor.executemany.assert_called_once_with(
@@ -75,7 +76,7 @@ class ExpenseEditTests(unittest.TestCase):
         )
         transaction.assert_called_once()
 
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.get_connection')
     def test_scanned_bill_amount_is_locked(self, get_connection):
         own_cursor, split_cursor = MagicMock(), MagicMock()
         own_cursor.fetchone.return_value = {
@@ -88,20 +89,20 @@ class ExpenseEditTests(unittest.TestCase):
             connection.cursor.return_value.__enter__.return_value = cursor
             connections.append(connection)
         get_connection.side_effect = connections
-        with patch('server_expenses.require_member'):
-            with self.assertRaises(server.RequestError):
-                server.update_expense(1, 5, 7, {'description': 'Bill', 'category': 'Dining', 'amount': '12.00'})
+        with patch('backend.services.expenses.require_member'):
+            with self.assertRaises(RequestError):
+                expenses.update_expense(1, 5, 7, {'description': 'Bill', 'category': 'Dining', 'amount': '12.00'})
 
-    @patch('server.database.get_connection')
+    @patch('backend.core.database.get_connection')
     def test_search_escapes_wildcards_and_ignores_empty(self, get_connection):
         cursor = MagicMock()
         cursor.fetchall.return_value = []
         connection = MagicMock()
         connection.cursor.return_value.__enter__.return_value = cursor
         get_connection.return_value = connection
-        with patch('server_expenses.require_member'):
-            self.assertEqual(server.search_expenses(1, 7, '   '), [])
-            server.search_expenses(1, 7, '100%_')
+        with patch('backend.services.expenses.require_member'):
+            self.assertEqual(expenses.search_expenses(1, 7, '   '), [])
+            expenses.search_expenses(1, 7, '100%_')
         self.assertIn('LIKE %s', cursor.execute.call_args.args[0])
         self.assertEqual(cursor.execute.call_args.args[1][-1], '%100\\%\\_%')
 
@@ -114,8 +115,8 @@ class ExpenseEditTests(unittest.TestCase):
             {'payer_balance': Decimal('-10.00'), 'payee_balance': Decimal('10.00')},
         ]
         query_cursor.lastrowid = 4
-        with patch('server_payments.require_member'), patch('server.database.get_connection', return_value=connection):
-            server.create_payment(1, {'user_id': 2, 'payee_id': 3, 'amount': '5.00'})
+        with patch('backend.services.payments.require_member'), patch('backend.core.database.get_connection', return_value=connection):
+            payments.create_payment(1, {'user_id': 2, 'payee_id': 3, 'amount': '5.00'})
         self.assertEqual(setup_cursor.execute.call_args.args[0], 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE')
         connection.start_transaction.assert_called_once()
         connection.commit.assert_called_once()
@@ -124,7 +125,7 @@ class ExpenseEditTests(unittest.TestCase):
 def live(sql):
     """Run SQL against the real database if its container is up; otherwise skip."""
     try:
-        return subprocess.run(['docker', 'exec', '-i', server.MYSQL_CONTAINER, 'sh', '-c',
+        return subprocess.run(['docker', 'exec', '-i', MYSQL_CONTAINER, 'sh', '-c',
                                'export MYSQL_PWD="$MYSQL_PASSWORD"; mysql -u"$MYSQL_USER" -D"$MYSQL_DATABASE" -N'],
                               input=sql, capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):

@@ -7,10 +7,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import budget_alerts as ba
-import reminders
-import server
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.integrations import budget_alerts as ba
+from backend.integrations import reminders
 
 TODAY = date(2026, 10, 20)
 CFG = {'host': 'smtp.x', 'port': 587, 'user': None, 'password': None, 'sender': 'Divvy <d@x.co>', 'ssl': False, 'starttls': False}
@@ -65,7 +64,7 @@ class Case(unittest.TestCase):
 
 class RunTests(Case):
     def test_sends_only_to_real_addresses(self):
-        with patch('reminders.smtplib.SMTP') as smtp:
+        with patch('backend.integrations.reminders.smtplib.SMTP') as smtp:
             report = self.run_it(fake_db())
             sent = smtp.return_value.send_message
         self.assertEqual([r['status'] for r in report], ['sent', 'sent'])
@@ -74,7 +73,7 @@ class RunTests(Case):
         self.assertIn('Dining budget at 50% in Flat 4B', sent.call_args_list[0].args[0]['Subject'])
 
     def test_crossing_new_levels_sends_new_warnings_but_never_repeats(self):
-        with patch('reminders.smtplib.SMTP') as smtp:
+        with patch('backend.integrations.reminders.smtplib.SMTP') as smtp:
             send = smtp.return_value.send_message
             self.assertEqual(len(self.run_it(fake_db())), 2)                                   # 50% -> Ann, Bo
             self.assertEqual(self.run_it(fake_db()), [])                                       # same spend: nothing
@@ -88,13 +87,13 @@ class RunTests(Case):
             self.assertEqual(send.call_count, 6)
 
     def test_jumping_straight_past_a_level_sends_one_email_for_the_highest(self):
-        with patch('reminders.smtplib.SMTP') as smtp:
+        with patch('backend.integrations.reminders.smtplib.SMTP') as smtp:
             r = self.run_it(fake_db({'Dining': '95.00', 'Travel': '10.00'}))
             self.assertEqual([row['budgets'] for row in r], [[('Flat 4B', 'Dining', 80)]] * 2)
             self.assertEqual(smtp.return_value.send_message.call_count, 2)
 
     def test_several_budgets_in_one_email_per_person(self):
-        with patch('reminders.smtplib.SMTP') as smtp:
+        with patch('backend.integrations.reminders.smtplib.SMTP') as smtp:
             r = self.run_it(fake_db({'Dining': '120.00', 'Travel': '170.00'}))
             self.assertEqual(len(r), 2)                                   # one mail each for Ann and Bo, not one per budget
             msg = smtp.return_value.send_message.call_args_list[0].args[0]
@@ -107,21 +106,21 @@ class RunTests(Case):
 
     def test_person_can_turn_alerts_off(self):
         reminders.save_digest(2, {'budget_alerts': False}, path=self.rem)
-        with patch('reminders.smtplib.SMTP') as smtp:
+        with patch('backend.integrations.reminders.smtplib.SMTP') as smtp:
             r = self.run_it(fake_db())
             self.assertEqual([row['to'] for row in r], ['ann@gmail.com'])
 
     def test_failed_send_is_retried_next_run(self):
         import smtplib
-        with patch('reminders.smtplib.SMTP', side_effect=smtplib.SMTPConnectError(421, 'busy')):
+        with patch('backend.integrations.reminders.smtplib.SMTP', side_effect=smtplib.SMTPConnectError(421, 'busy')):
             r = self.run_it(fake_db())
             self.assertTrue(all(row['status'].startswith('failed') for row in r))
-        with patch('reminders.smtplib.SMTP'):
+        with patch('backend.integrations.reminders.smtplib.SMTP'):
             self.assertEqual(len(self.run_it(fake_db())), 2)             # nothing was remembered as sent
 
     def test_changed_limit_or_new_period_starts_fresh(self):
         db = fake_db({'Dining': '85.00', 'Travel': '0.00'})
-        with patch('reminders.smtplib.SMTP'):
+        with patch('backend.integrations.reminders.smtplib.SMTP'):
             self.assertEqual(len(self.run_it(db)), 2)
             self.assertEqual(self.run_it(db), [])
             state = ba.read_state(self.state)
@@ -134,11 +133,11 @@ class RunTests(Case):
         self.assertEqual(len(r), 3)                                         # includes the sample (.invalid) member
         self.assertEqual(len(list(self.previews.glob('*.eml'))), 3)
         self.assertFalse(self.state.exists())
-        with patch('reminders.smtplib.SMTP'):
+        with patch('backend.integrations.reminders.smtplib.SMTP'):
             self.assertEqual(len(self.run_it(fake_db())), 2)                # a real run still sends
 
     def test_budgets_under_50_percent_send_nothing(self):
-        with patch('reminders.smtplib.SMTP') as smtp:
+        with patch('backend.integrations.reminders.smtplib.SMTP') as smtp:
             self.assertEqual(self.run_it(fake_db({'Dining': '10.00', 'Travel': '10.00'})), [])
             smtp.return_value.send_message.assert_not_called()
 
@@ -156,16 +155,16 @@ class EmailTests(unittest.TestCase):
 
 class WiringTests(unittest.TestCase):
     def test_saving_an_expense_triggers_the_check_only_when_mail_is_configured(self):
-        with patch('reminders.mail_config', return_value=None):
+        with patch('backend.integrations.reminders.mail_config', return_value=None):
             self.assertIsNone(ba.notify_async(lambda s: [], 10))
-        with patch('reminders.mail_config', return_value=CFG), patch('budget_alerts.run') as run:
+        with patch('backend.integrations.reminders.mail_config', return_value=CFG), patch('backend.integrations.budget_alerts.run') as run:
             t = ba.notify_async(lambda s: [], 10)
             t.join(3)
             run.assert_called_once()
             self.assertEqual(run.call_args.kwargs['group_ids'], [10])
 
     def test_alert_failures_never_break_saving_an_expense(self):
-        with patch('reminders.mail_config', return_value=CFG), patch('budget_alerts.run', side_effect=RuntimeError('boom')):
+        with patch('backend.integrations.reminders.mail_config', return_value=CFG), patch('backend.integrations.budget_alerts.run', side_effect=RuntimeError('boom')):
             ba.notify_async(lambda s: [], 10).join(3)                           # must not raise
 
     def test_settings_switch_is_validated_and_saved(self):

@@ -9,11 +9,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import reminders
-import server
-import server_reminders
-from server import RequestError
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.core import auth
+from backend.core.errors import RequestError
+from backend.integrations import reminders
+from backend.services import reminders as reminder_service
 
 SUNDAY_EVE = datetime(2026, 12, 6, 18, 5)   # Sunday 2026-12-06 18:05
 MONDAY = datetime(2026, 11, 30, 9, 0)
@@ -181,7 +181,7 @@ class SmtpTests(StoreCase):
         return d
 
     def test_refuses_without_config_or_for_fake_addresses(self):
-        with patch('reminders.mail_config', return_value=None), self.assertRaises(reminders.ReminderError) as e:
+        with patch('backend.integrations.reminders.mail_config', return_value=None), self.assertRaises(reminders.ReminderError) as e:
             reminders.send_message(self.digest())
         self.assertEqual(e.exception.status, 503)
         cfg = {'host': 'h', 'port': 25, 'user': None, 'password': None, 'sender': 'a@b.co', 'ssl': False, 'starttls': False}
@@ -191,7 +191,7 @@ class SmtpTests(StoreCase):
 
     def test_sends_with_starttls_and_login(self):
         cfg = {'host': 'smtp.x', 'port': 587, 'user': 'u', 'password': 'p', 'sender': 'Divvy <d@x.co>', 'ssl': False, 'starttls': True}
-        with patch('reminders.smtplib.SMTP') as smtp:
+        with patch('backend.integrations.reminders.smtplib.SMTP') as smtp:
             client = smtp.return_value
             reminders.send_message(self.digest(), cfg)
         smtp.assert_called_once_with('smtp.x', 587, timeout=30)
@@ -203,7 +203,7 @@ class SmtpTests(StoreCase):
     def test_mail_server_failure_is_reported_not_crashed(self):
         import smtplib
         cfg = {'host': 'h', 'port': 25, 'user': None, 'password': None, 'sender': 'a@b.co', 'ssl': False, 'starttls': False}
-        with patch('reminders.smtplib.SMTP', side_effect=smtplib.SMTPConnectError(421, 'busy')), self.assertRaises(reminders.ReminderError) as e:
+        with patch('backend.integrations.reminders.smtplib.SMTP', side_effect=smtplib.SMTPConnectError(421, 'busy')), self.assertRaises(reminders.ReminderError) as e:
             reminders.send_message(self.digest(), cfg)
         self.assertEqual(e.exception.status, 502)
 
@@ -211,36 +211,36 @@ class SmtpTests(StoreCase):
         with tempfile.TemporaryDirectory() as d:
             env = Path(d) / '.env.mail'
             env.write_text('SMTP_HOST=smtp.gmail.com\nSMTP_USER=me@gmail.com\nSMTP_PASSWORD="app pw"\n# comment\n')
-            with patch('reminders.MAIL_ENV', env), patch.dict(os.environ, {}, clear=False):
+            with patch('backend.integrations.reminders.MAIL_ENV', env), patch.dict(os.environ, {}, clear=False):
                 cfg = reminders.mail_config()
         self.assertEqual((cfg['host'], cfg['port'], cfg['user'], cfg['password'], cfg['starttls']), ('smtp.gmail.com', 587, 'me@gmail.com', 'app pw', True))
         self.assertEqual(cfg['sender'], 'me@gmail.com')
 
 
 class ApiTests(StoreCase):
-    @patch('server_reminders.require_member')
+    @patch('backend.services.reminders.require_member')
     def test_note_route_requires_membership_and_valid_input(self, require):
-        with patch('reminders.STORE', self.path):
-            note = server.reminders_route('POST', ['groups', '10'], 1, {'text': 'hi', 'color': 'blue'})
+        with patch('backend.integrations.reminders.STORE', self.path):
+            note = reminder_service.reminders_route('POST', ['groups', '10'], 1, {'text': 'hi', 'color': 'blue'})
             self.assertEqual(note['note']['text'], 'hi')
             require.assert_called_with(10, 1)
             with self.assertRaises(RequestError):
-                server.reminders_route('POST', ['groups', '10'], 1, {'color': 'neon'})
+                reminder_service.reminders_route('POST', ['groups', '10'], 1, {'color': 'neon'})
             with self.assertRaises(RequestError):
-                server.reminders_route('POST', ['groups', 'abc'], 1, {'text': 'x'})
+                reminder_service.reminders_route('POST', ['groups', 'abc'], 1, {'text': 'x'})
         require.side_effect = RequestError('You are not a member of that group.', 403)
         with self.assertRaises(RequestError) as e:
-            server.reminders_route('POST', ['groups', '99'], 1, {'text': 'x'})
+            reminder_service.reminders_route('POST', ['groups', '99'], 1, {'text': 'x'})
         self.assertEqual(e.exception.status, 403)
 
     def test_unknown_route_and_send_rate_limit(self):
         with self.assertRaises(RequestError) as e:
-            server.reminders_route('GET', ['nope'], 1, None)
+            reminder_service.reminders_route('GET', ['nope'], 1, None)
         self.assertEqual(e.exception.status, 404)
-        server.MAIL_LIMITER = server.auth.RateLimiter(limit=1, window=60)
-        server.MAIL_LIMITER.hit(1)
+        reminder_service.MAIL_LIMITER = auth.RateLimiter(limit=1, window=60)
+        reminder_service.MAIL_LIMITER.hit(1)
         with self.assertRaises(RequestError) as e:
-            server.reminders_route('POST', ['digest-send'], 1, {})
+            reminder_service.reminders_route('POST', ['digest-send'], 1, {})
         self.assertEqual(e.exception.status, 429)
 
 
