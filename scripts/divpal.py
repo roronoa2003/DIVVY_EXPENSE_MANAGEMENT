@@ -17,9 +17,12 @@ from decimal import Decimal, ROUND_HALF_UP
 import json
 import re
 
-import budget_alerts
-import receipts
-import reminders
+if __package__:
+    from . import budget_alerts, receipts, reminders
+else:
+    import budget_alerts
+    import receipts
+    import reminders
 
 CENT = Decimal('0.01')
 MAX_QUESTION = 500

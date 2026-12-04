@@ -3,6 +3,7 @@ generated/*
 !generated/synthetic_seed.sql
 !generated/synthetic_seed.json
 __pycache__/
+.venv/
 *.pyc
 .DS_Store
 .divvy_secret

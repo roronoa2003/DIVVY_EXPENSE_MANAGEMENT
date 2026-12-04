@@ -19,7 +19,10 @@ import fcntl
 import sys
 import threading
 
-import reminders
+if __package__:
+    from . import reminders
+else:
+    import reminders
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = Path(os.environ.get('DIVVY_BUDGET_STATE_FILE', ROOT / '.divvy_budget_alerts.json'))

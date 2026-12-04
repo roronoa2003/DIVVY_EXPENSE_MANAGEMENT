@@ -12,7 +12,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       headers: { 'Content-Type': 'application/json', ...options.headers },
     });
   } catch {
-    throw new Error('Cannot reach the Divvy API. Make sure the server is running on port 4110.');
+    throw new Error('Cannot reach the Divvy API. Make sure FastAPI is running on port 4111.');
   }
   let data: any = {};
   try {

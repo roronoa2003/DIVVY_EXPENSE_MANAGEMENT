@@ -12,12 +12,15 @@ import subprocess
 import threading
 from urllib.parse import parse_qs, urlparse
 
-import auth
-import db
-import receipts
-import budget_alerts
-import divpal
-import reminders
+if __package__:
+    from . import auth, budget_alerts, db, divpal, receipts, reminders
+else:
+    import auth
+    import budget_alerts
+    import db
+    import divpal
+    import receipts
+    import reminders
 from http.cookies import SimpleCookie
 
 FRONTEND = db.ROOT / 'frontend'

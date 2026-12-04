@@ -8,7 +8,7 @@ import path from 'node:path';
 // The Python API trusts the X-Divvy-User header ONLY when it carries the shared proxy secret,
 // which never leaves the server.
 
-const API = process.env.DIVVY_API ?? 'http://127.0.0.1:4110';
+const API = process.env.DIVVY_API ?? 'http://127.0.0.1:4111';
 let cachedSecret: string | null = null;
 
 function proxySecret() {

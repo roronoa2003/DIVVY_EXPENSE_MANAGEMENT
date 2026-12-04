@@ -4,22 +4,33 @@
 Browser ─► Next.js 16 (App Router, this folder)
              ├─ Auth.js v5 (next-auth@beta): Credentials + "sample" providers, JWT session cookie
              ├─ src/proxy.ts: route protection (Next 16 "proxy", formerly middleware)
-             ├─ /api/divvy/* → Python API, with a server-only proxy secret + X-Divvy-User from the session
+             ├─ /api/divvy/* → FastAPI through a server-only proxy with X-Divvy-User from the session
              └─ UI: MUI (Minimal kit) + Motion + HeroUI buttons (Tailwind v4, no preflight)
-Python API (../scripts/server.py, 127.0.0.1:4110) ─ MySQL, validation, Cohere categorisation
+FastAPI (../scripts/fastapi_app.py, 127.0.0.1:4111) ─ existing MySQL, validation, Cohere categorisation
 Tesseract.js ─ OCR runs in the browser; only the extracted text is sent to Cohere
 ```
 
 ## Run
 ```bash
-cd ..                                   # repo root
-python3 scripts/db.py up                # MySQL (Docker)
-python3 scripts/server.py --allow-demo-login   # Python API on :4110 (omit flag to hide sample accounts)
+# Terminal 1, from the repository root:
+make backend                            # starts MySQL and FastAPI
+
+# Terminal 2:
 cd web-next
 npm install --legacy-peer-deps          # postinstall copies Tesseract assets to public/tesseract
 npm run build && npm start              # http://127.0.0.1:5173
 npm test                                # 19 Vitest tests; python3 -m unittest discover -s ../tests for the API
 ```
+
+`make backend` prepares the virtual environment and installs Python requirements on the first run, starts MySQL, then runs FastAPI with sample-account login enabled. Keep it running in one terminal and run the Next.js commands in another. The web app's server-side proxy uses `http://127.0.0.1:4111` by default; set `DIVVY_API` in `web-next/.env.local` only if FastAPI is running at a different address.
+
+Run `make db-check` from the repository root to verify the direct MySQL driver connection. It uses the local database settings from the private `.env.synthetic` file.
+
+## FastAPI API
+
+The Next.js app now sends its API requests through `/api/divvy/*`, which forwards them to FastAPI on port 4111. The proxy uses the signed-in Auth.js session to identify the user and attaches the proxy secret server-side; the secret is never sent to the browser. FastAPI exposes the same application routes and continues to reuse the existing backend validation, SQL, and business logic.
+
+Routes are grouped by domain in `scripts/fastapi_routes/`; group-scoped expense, payment, receipt, and member-invite routers are nested under the groups router. Shared request settings and authentication helpers are in `scripts/fastapi_common.py`. `scripts/database.py` now provides a lazy MySQL connection pool configured through `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD`; set `MYSQL_SSL_CA` to enable verified TLS for a remote database. This is the connection foundation only: existing SQL calls in `scripts/server.py` still use the old Docker/MySQL CLI helper until that file is migrated to the driver.
 
 ## Secrets (all git-ignored, mode 600)
 | File | Purpose |

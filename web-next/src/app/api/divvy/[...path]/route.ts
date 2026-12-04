@@ -33,7 +33,9 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
       session?.user?.id ?? null
     );
   } catch {
-    return Response.json({ error: 'Cannot reach the Divvy API. Start it with: python3 scripts/server.py' }, { status: 503 });
+    return Response.json({
+      error: 'Cannot reach FastAPI. Start it from the repository root with: .venv/bin/python -m uvicorn scripts.fastapi_app:app --host 127.0.0.1 --port 4111',
+    }, { status: 503 });
   }
   return new Response(await upstream.text(), {
     status: upstream.status,
