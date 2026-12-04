@@ -11,6 +11,7 @@ from scripts.fastapi_routes import (
     expenses as expense_routes,
     groups as group_routes,
     invites as invite_routes,
+    meta as meta_routes,
     payments as payment_routes,
     receipts as receipt_routes,
     reminders as reminder_routes,
@@ -100,6 +101,14 @@ class FastAPIRouteTests(unittest.TestCase):
             result = invite_routes.get_invite_preview('signed-invite-token')
         self.assertEqual(result, {'group_name': 'Trip'})
         preview.assert_called_once_with('signed-invite-token')
+
+    def test_demo_user_list_uses_direct_backend_query_when_enabled(self):
+        sample_users = [{'id': 7, 'name': 'Sample User', 'group_count': 1}]
+        with patch.object(fastapi_common, 'DEMO_LOGIN_ENABLED', True), \
+                patch.object(fastapi_common, 'database_call', return_value=sample_users) as database_call:
+            result = meta_routes.get_demo_users()
+        self.assertEqual(result, {'users': sample_users})
+        database_call.assert_called_once_with(fastapi_app.backend.sample_users)
 
     def test_invalid_group_ids_keep_backend_validation(self):
         with self.assertRaises(fastapi_app.backend.RequestError) as caught:

@@ -19,18 +19,18 @@ make backend                            # starts MySQL and FastAPI
 cd web-next
 npm install --legacy-peer-deps          # postinstall copies Tesseract assets to public/tesseract
 npm run build && npm start              # http://127.0.0.1:5173
-npm test                                # 19 Vitest tests; python3 -m unittest discover -s ../tests for the API
+npm test                                # 19 Vitest tests; .venv/bin/python -m unittest discover -s ../tests for the API
 ```
 
 `make backend` prepares the virtual environment and installs Python requirements on the first run, starts MySQL, then runs FastAPI with sample-account login enabled. Keep it running in one terminal and run the Next.js commands in another. The web app's server-side proxy uses `http://127.0.0.1:4111` by default; set `DIVVY_API` in `web-next/.env.local` only if FastAPI is running at a different address.
 
-Run `make db-check` from the repository root to verify the direct MySQL driver connection. It uses the local database settings from the private `.env.synthetic` file.
+Run `make db-check` from the repository root to verify the new direct MySQL connection with `SELECT 1`.
 
 ## FastAPI API
 
 The Next.js app now sends its API requests through `/api/divvy/*`, which forwards them to FastAPI on port 4111. The proxy uses the signed-in Auth.js session to identify the user and attaches the proxy secret server-side; the secret is never sent to the browser. FastAPI exposes the same application routes and continues to reuse the existing backend validation, SQL, and business logic.
 
-Routes are grouped by domain in `scripts/fastapi_routes/`; group-scoped expense, payment, receipt, and member-invite routers are nested under the groups router. Shared request settings and authentication helpers are in `scripts/fastapi_common.py`. `scripts/database.py` now provides a lazy MySQL connection pool configured through `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD`; set `MYSQL_SSL_CA` to enable verified TLS for a remote database. This is the connection foundation only: existing SQL calls in `scripts/server.py` still use the old Docker/MySQL CLI helper until that file is migrated to the driver.
+Routes are grouped by domain in `scripts/fastapi_routes/`; group-scoped expense, payment, receipt, and member-invite routers are nested under the groups router. Shared request settings and authentication helpers are in `scripts/fastapi_common.py`. Backend operations are organized into `scripts/server_users.py`, `server_groups.py`, `server_expenses.py`, `server_payments.py`, `server_invites.py`, `server_reminders.py`, and `server_divpal.py`; `scripts/server.py` remains the HTTP entry point and compatibility facade. Shared database helpers live in `scripts/server_common.py`, and migrated SQL operations use the direct MySQL connection pool in `scripts/database.py`. Reminder, DivPal, and budget-alert integrations still use the legacy MySQL CLI callback.
 
 ## Secrets (all git-ignored, mode 600)
 | File | Purpose |

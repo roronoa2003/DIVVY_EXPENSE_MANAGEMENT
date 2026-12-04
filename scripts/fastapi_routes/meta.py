@@ -23,4 +23,4 @@ def get_meta():
 def get_demo_users():
     if not common.DEMO_LOGIN_ENABLED:
         raise backend.RequestError('Sample accounts are disabled on this server.', 404)
-    return {'users': common.database_call(backend.mysql, backend.SAMPLE_USERS_SQL)}
+    return {'users': common.database_call(backend.sample_users)}

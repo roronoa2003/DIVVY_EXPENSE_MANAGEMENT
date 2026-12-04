@@ -2,73 +2,123 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
+from decimal import Decimal
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import server
+import server_expenses
+import server_payments
 
 
 class ExpenseEditTests(unittest.TestCase):
     """Update, delete and search, with the database mocked."""
 
-    @patch('server.mysql')
-    def test_only_the_payer_can_edit(self, query):
-        query.return_value = [{'payer': 99, 'amount': '10.00', 'has_receipt': 0}]
-        with patch('server.require_member'):
+    @patch('server.database.get_connection')
+    def test_only_the_payer_can_edit(self, get_connection):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {'payer': 99, 'amount': Decimal('10.00'), 'has_receipt': 0}
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        get_connection.return_value = connection
+        with patch('server_expenses.require_member'):
             with self.assertRaises(server.RequestError) as caught:
                 server.update_expense(1, 5, 7, {'description': 'x', 'category': 'Dining', 'amount': '10.00'})
         self.assertEqual(caught.exception.status, 403)
 
-    @patch('server.mysql')
-    def test_only_the_payer_can_delete(self, query):
-        query.return_value = [{'payer': 99, 'amount': '10.00', 'has_receipt': 0}]
-        with patch('server.require_member'):
+    @patch('server.database.get_connection')
+    def test_only_the_payer_can_delete(self, get_connection):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {'payer': 99, 'amount': Decimal('10.00'), 'has_receipt': 0}
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        get_connection.return_value = connection
+        with patch('server_expenses.require_member'):
             with self.assertRaises(server.RequestError) as caught:
                 server.delete_expense(1, 5, 7)
         self.assertEqual(caught.exception.status, 403)
-        self.assertEqual(query.call_count, 1)  # looked it up, never ran a DELETE
+        self.assertEqual(cursor.execute.call_count, 1)  # looked it up, never ran a DELETE
 
-    @patch('server.mysql')
-    def test_edit_validates_before_touching_the_database(self, query):
+    @patch('server.database.get_connection')
+    def test_edit_validates_before_touching_the_database(self, get_connection):
         for body in ({'description': '', 'category': 'Dining', 'amount': '5'},
                      {'description': 'ok', 'category': 'Nonsense', 'amount': '5'},
                      {'description': 'ok', 'category': 'Dining', 'amount': '-5'}):
             with self.assertRaises(server.RequestError):
                 server.update_expense(1, 5, 7, body)
-        query.assert_not_called()
+        get_connection.assert_not_called()
 
-    @patch('server.mysql')
-    def test_new_amount_is_resplit_in_one_transaction(self, query):
-        query.side_effect = [[{'payer': 7, 'amount': '10.00', 'has_receipt': 0}],
-                             [{'uid': 7}, {'uid': 8}, {'uid': 9}], []]
-        with patch('server.require_member'), patch('server.after_expense_saved'):
+    @patch('server.database.transaction')
+    @patch('server.database.get_connection')
+    def test_new_amount_is_resplit_in_one_transaction(self, get_connection, transaction):
+        own_cursor, split_cursor, write_cursor = MagicMock(), MagicMock(), MagicMock()
+        own_cursor.fetchone.return_value = {
+            'payer': 7, 'amount': Decimal('10.00'), 'has_receipt': 0,
+        }
+        split_cursor.fetchall.return_value = [{'uid': 7}, {'uid': 8}, {'uid': 9}]
+        read_connections = []
+        for cursor in (own_cursor, split_cursor):
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value = cursor
+            read_connections.append(connection)
+        get_connection.side_effect = read_connections
+        write_connection = MagicMock()
+        write_connection.cursor.return_value.__enter__.return_value = write_cursor
+        transaction.return_value.__enter__.return_value = write_connection
+        with patch('server_expenses.require_member'), patch('server_expenses.after_expense_saved'):
             server.update_expense(1, 5, 7, {'description': 'Pizza', 'category': 'Dining', 'amount': '10.01'})
-        sql = query.call_args[0][0]
-        self.assertIn('START TRANSACTION', sql)
-        self.assertIn('DELETE FROM ExpenseSplits', sql)
-        self.assertIn('(5,7,3.34),(5,8,3.34),(5,9,3.33)', sql)  # 10.01 split three ways, cents preserved
+        self.assertIn('UPDATE Expenses', write_cursor.execute.call_args_list[1].args[0])
+        self.assertIn('DELETE FROM ExpenseSplits', write_cursor.execute.call_args_list[2].args[0])
+        write_cursor.executemany.assert_called_once_with(
+            'INSERT INTO ExpenseSplits(expense_id,user_id,amount_owed) VALUES (%s,%s,%s)',
+            [(5, 7, Decimal('3.34')), (5, 8, Decimal('3.34')), (5, 9, Decimal('3.33'))],
+        )
+        transaction.assert_called_once()
 
-    @patch('server.mysql')
-    def test_scanned_bill_amount_is_locked(self, query):
-        query.side_effect = [[{'payer': 7, 'amount': '10.00', 'has_receipt': 1}], [{'uid': 7}]]
-        with patch('server.require_member'):
+    @patch('server.database.get_connection')
+    def test_scanned_bill_amount_is_locked(self, get_connection):
+        own_cursor, split_cursor = MagicMock(), MagicMock()
+        own_cursor.fetchone.return_value = {
+            'payer': 7, 'amount': Decimal('10.00'), 'has_receipt': 1,
+        }
+        split_cursor.fetchall.return_value = [{'uid': 7}]
+        connections = []
+        for cursor in (own_cursor, split_cursor):
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value = cursor
+            connections.append(connection)
+        get_connection.side_effect = connections
+        with patch('server_expenses.require_member'):
             with self.assertRaises(server.RequestError):
                 server.update_expense(1, 5, 7, {'description': 'Bill', 'category': 'Dining', 'amount': '12.00'})
 
-    @patch('server.mysql')
-    def test_search_escapes_wildcards_and_ignores_empty(self, query):
-        query.side_effect = [[], []]
-        with patch('server.require_member'):
+    @patch('server.database.get_connection')
+    def test_search_escapes_wildcards_and_ignores_empty(self, get_connection):
+        cursor = MagicMock()
+        cursor.fetchall.return_value = []
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        get_connection.return_value = connection
+        with patch('server_expenses.require_member'):
             self.assertEqual(server.search_expenses(1, 7, '   '), [])
             server.search_expenses(1, 7, '100%_')
-        self.assertIn('LIKE', query.call_args_list[0][0][0])
-        self.assertIn(b'100\\%\\_'.hex(), query.call_args_list[0][0][0])
+        self.assertIn('LIKE %s', cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_args.args[1][-1], '%100\\%\\_%')
 
     def test_repayments_use_serializable_isolation(self):
-        with patch('server.require_member'), patch('server.mysql') as query:
-            query.return_value = [{'id': 1, 'inserted': 1}]
+        connection = MagicMock()
+        setup_cursor, query_cursor = MagicMock(), MagicMock()
+        connection.cursor.return_value.__enter__.side_effect = [setup_cursor, query_cursor]
+        query_cursor.fetchone.side_effect = [
+            {'group_id': 1},
+            {'payer_balance': Decimal('-10.00'), 'payee_balance': Decimal('10.00')},
+        ]
+        query_cursor.lastrowid = 4
+        with patch('server_payments.require_member'), patch('server.database.get_connection', return_value=connection):
             server.create_payment(1, {'user_id': 2, 'payee_id': 3, 'amount': '5.00'})
-        self.assertIn('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', query.call_args[0][0])
+        self.assertEqual(setup_cursor.execute.call_args.args[0], 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE')
+        connection.start_transaction.assert_called_once()
+        connection.commit.assert_called_once()
 
 
 def live(sql):

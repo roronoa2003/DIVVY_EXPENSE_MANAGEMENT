@@ -3,6 +3,7 @@ import subprocess
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
+from mysql.connector import Error as MySQLDatabaseError
 
 from . import server as backend
 from .fastapi_routes import (
@@ -31,6 +32,7 @@ async def database_unavailable_handler(request: Request, error: Exception):
 
 
 app.add_exception_handler(subprocess.SubprocessError, database_unavailable_handler)
+app.add_exception_handler(MySQLDatabaseError, database_unavailable_handler)
 
 for route_module in (
     auth_routes,

@@ -2,11 +2,12 @@ from decimal import Decimal
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import receipts
 import server
+import server_expenses
 from server import RequestError
 
 PEOPLE = [{'id': 1, 'name': 'Ann'}, {'id': 2, 'name': 'Bo'}, {'id': 3, 'name': 'Cy'}]
@@ -112,9 +113,13 @@ class DetailedExpenseTests(unittest.TestCase):
         with self.assertRaises(RequestError):
             server.validate_detailed_expense(self.base(date='2999-01-01', receipt=ok), 1)
 
-    @patch('server.mysql')
-    def test_outsiders_cannot_save_or_analyse(self, query):
-        query.return_value = [{'member': 0}]
+    @patch('server.database.get_connection')
+    def test_outsiders_cannot_save_or_analyse(self, get_connection):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [{'member': 0}, {'member': 0}]
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        get_connection.return_value = connection
         with self.assertRaises(RequestError) as error:
             server.create_detailed_expense(1, 5, self.base(splits=[{'user_id': 1, 'amount': '16.62'}]))
         self.assertEqual(error.exception.status, 403)
@@ -122,17 +127,43 @@ class DetailedExpenseTests(unittest.TestCase):
             server.analyze_receipt(1, 5, {'text': 'TOTAL 5.00', 'participants': [1]})
         self.assertEqual(error.exception.status, 403)
 
-    @patch('server.mysql')
-    def test_saving_a_receipt_writes_every_table_in_one_transaction(self, query):
-        query.side_effect = [[{'member': 1}], [{'id': 1, 'joined': '2026-01-01'}, {'id': 2, 'joined': '2026-01-01'}], [{'id': 7, 'receipt_id': 3}]]
+    @patch('server.database.transaction')
+    @patch('server.database.get_connection')
+    def test_saving_a_receipt_writes_every_table_in_one_transaction(self, get_connection, transaction):
+        member_cursor, group_cursor = MagicMock(), MagicMock()
+        member_cursor.fetchone.return_value = {'member': 1}
+        group_cursor.fetchall.return_value = [
+            {'id': 1, 'joined': '2026-01-01'}, {'id': 2, 'joined': '2026-01-01'},
+        ]
+        read_connections = []
+        for cursor in (member_cursor, group_cursor):
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value = cursor
+            read_connections.append(connection)
+        get_connection.side_effect = read_connections
+        write_connection = MagicMock()
+        write_cursor = MagicMock()
+        write_cursor.lastrowid = 7
+        write_connection.cursor.return_value.__enter__.return_value = write_cursor
+        transaction.return_value.__enter__.return_value = write_connection
         receipt = {'merchant': 'Cafe', 'ocr_text': "Sam's TOTAL 4.00", 'items': [
             {'name': 'Tea', 'quantity': 1, 'unit_price': '4.00', 'assignments': [{'user_id': 1, 'amount': '2.00'}, {'user_id': 2, 'amount': '2.00'}]}]}
-        server.create_detailed_expense(1, 1, self.base(amount='4.00', payer_id=1, receipt=receipt))
-        sql = query.call_args_list[-1].args[0]
-        for table in ('START TRANSACTION', 'INSERT INTO Expenses', 'INSERT INTO ExpenseSplits', 'INSERT INTO Receipts',
-                      'INSERT INTO ReceiptItems', 'INSERT INTO ItemAssignments', 'COMMIT'):
-            self.assertIn(table, sql)
-        self.assertNotIn("Sam's", sql)  # user text is hex-encoded, never interpolated
+        with patch('server_expenses.after_expense_saved'):
+            result = server.create_detailed_expense(
+                1, 1, self.base(amount='4.00', payer_id=1, receipt=receipt),
+            )
+        self.assertEqual(result, {'id': 7, 'receipt_id': 7})
+        statements = [call.args[0] for call in write_cursor.execute.call_args_list]
+        for table in ('INSERT INTO Expenses', 'INSERT INTO Receipts', 'INSERT INTO ReceiptItems'):
+            self.assertTrue(any(table in sql for sql in statements))
+        receipt_call = next(
+            call for call in write_cursor.execute.call_args_list
+            if 'INSERT INTO Receipts' in call.args[0]
+        )
+        self.assertNotIn("Sam's", receipt_call.args[0])
+        self.assertEqual(receipt_call.args[1][3], "Sam's TOTAL 4.00")
+        self.assertEqual(write_cursor.executemany.call_count, 2)
+        transaction.assert_called_once()
 
 
 class ProxyIdentityTests(unittest.TestCase):

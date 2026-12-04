@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import auth
@@ -57,35 +57,49 @@ class AuthTests(unittest.TestCase):
 
 
 class AccountFlowTests(unittest.TestCase):
-    @patch('server.mysql')
-    def test_signup_validation_does_not_touch_database(self, query):
+    @patch('server.database.transaction')
+    def test_signup_validation_does_not_touch_database(self, transaction):
         for data in ({'email': 'bad', 'password': 'longenough', 'name': 'A'},
                      {'email': 'a@b.co', 'password': 'short', 'name': 'A'},
                      {'email': 'a@b.co', 'password': 'longenough', 'name': ''},
                      {'email': 'a@b.co', 'password': 'longenough', 'name': 'x' * 101}, []):
             with self.subTest(data=data), self.assertRaises(RequestError):
                 server.signup(data)
-        query.assert_not_called()
+        transaction.assert_not_called()
 
-    @patch('server.mysql')
-    def test_signup_claims_an_invited_email(self, query):
-        query.side_effect = [[{'id': 9, 'hash': server.INVITED_MARK}], []]
+    @patch('server.database.transaction')
+    def test_signup_claims_an_invited_email(self, transaction):
+        connection = MagicMock()
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {'id': 9, 'password_hash': server.INVITED_MARK}
+        connection.cursor.return_value.__enter__.return_value = cursor
+        transaction.return_value.__enter__.return_value = connection
+
         self.assertEqual(server.signup({'email': 'New@x.io', 'password': 'longenough', 'name': 'New'}), 9)
-        update = query.call_args_list[1].args[0]
-        self.assertIn('UPDATE Users SET password_hash=', update)
-        self.assertIn(f"password_hash LIKE '{server.INVITED_MARK}%'", update)
+        update = cursor.execute.call_args
+        self.assertIn('UPDATE Users SET password_hash=', update.args[0])
+        self.assertIn('password_hash LIKE %s', update.args[0])
+        self.assertEqual(update.args[1][-1], f'{server.INVITED_MARK}%')
 
-    @patch('server.mysql')
-    def test_signup_rejects_existing_real_account(self, query):
-        query.return_value = [{'id': 3, 'hash': 'pbkdf2_sha256$1$aa$bb'}]
+    @patch('server.database.transaction')
+    def test_signup_rejects_existing_real_account(self, transaction):
+        connection = MagicMock()
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {'id': 3, 'password_hash': 'pbkdf2_sha256$1$aa$bb'}
+        connection.cursor.return_value.__enter__.return_value = cursor
+        transaction.return_value.__enter__.return_value = connection
         with self.assertRaises(RequestError) as error:
             server.signup({'email': 'a@b.co', 'password': 'longenough', 'name': 'A'})
         self.assertEqual(error.exception.status, 409)
 
-    @patch('server.mysql')
-    def test_login_is_generic_and_rate_limited(self, query):
+    @patch('server.database.get_connection')
+    def test_login_is_generic_and_rate_limited(self, get_connection):
         server.LOGIN_LIMITER = auth.RateLimiter(limit=2, window=60)
-        query.return_value = []
+        cursor = MagicMock()
+        cursor.fetchone.return_value = None
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        get_connection.return_value = connection
         for _ in range(2):
             with self.assertRaises(RequestError) as error:
                 server.login({'email': 'who@x.io', 'password': 'nope'})
@@ -94,34 +108,42 @@ class AccountFlowTests(unittest.TestCase):
             server.login({'email': 'who@x.io', 'password': 'nope'})
         self.assertEqual(error.exception.status, 429)
 
-    @patch('server.mysql')
-    def test_demo_login_is_off_by_default_and_limited_to_sample_accounts(self, query):
+    @patch('server.database.get_connection')
+    def test_demo_login_is_off_by_default_and_limited_to_sample_accounts(self, get_connection):
         server.DEMO_LOGIN = False
         with self.assertRaises(RequestError):
             server.demo_login({'user_id': 1})
         server.DEMO_LOGIN = True
         try:
-            query.return_value = [{'n': 0}]
+            cursor = MagicMock()
+            cursor.fetchone.return_value = {'n': 0}
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value = cursor
+            get_connection.return_value = connection
             with self.assertRaises(RequestError) as error:
                 server.demo_login({'user_id': 5})
             self.assertEqual(error.exception.status, 403)
         finally:
             server.DEMO_LOGIN = False
 
-    @patch('server.mysql')
-    def test_invites_validate_emails_before_any_query(self, query):
+    @patch('server.database.get_connection')
+    def test_invites_validate_emails_before_any_query(self, get_connection):
         for emails in (['nope'], 'a@b.co', [], ['a@b.co'] * 21):
             with self.subTest(emails=emails), self.assertRaises(RequestError):
                 server.invite_emails(1, 1, emails)
-        query.assert_not_called()
+        get_connection.assert_not_called()
 
-    @patch('server.mysql')
-    def test_outsiders_cannot_invite(self, query):
-        query.return_value = [{'member': 0}]
+    @patch('server.database.get_connection')
+    def test_outsiders_cannot_invite(self, get_connection):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {'member': 0}
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        get_connection.return_value = connection
         with self.assertRaises(RequestError) as error:
             server.invite_emails(1, 1, ['a@b.co'])
         self.assertEqual(error.exception.status, 403)
-        self.assertEqual(query.call_count, 1)
+        self.assertEqual(cursor.execute.call_count, 1)
 
 
 if __name__ == '__main__':

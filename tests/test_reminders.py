@@ -12,6 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import reminders
 import server
+import server_reminders
 from server import RequestError
 
 SUNDAY_EVE = datetime(2026, 12, 6, 18, 5)   # Sunday 2026-12-06 18:05
@@ -217,7 +218,7 @@ class SmtpTests(StoreCase):
 
 
 class ApiTests(StoreCase):
-    @patch('server.require_member')
+    @patch('server_reminders.require_member')
     def test_note_route_requires_membership_and_valid_input(self, require):
         with patch('reminders.STORE', self.path):
             note = server.reminders_route('POST', ['groups', '10'], 1, {'text': 'hi', 'color': 'blue'})

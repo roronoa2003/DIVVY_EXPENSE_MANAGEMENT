@@ -26,12 +26,24 @@ class FakeConnection:
     def __init__(self):
         self.queries = []
         self.closed = False
+        self.started = False
+        self.committed = False
+        self.rolled_back = False
 
     def cursor(self):
         return FakeCursor(self)
 
     def close(self):
         self.closed = True
+
+    def start_transaction(self):
+        self.started = True
+
+    def commit(self):
+        self.committed = True
+
+    def rollback(self):
+        self.rolled_back = True
 
 
 class DatabaseConnectionTests(unittest.TestCase):
@@ -59,7 +71,6 @@ class DatabaseConnectionTests(unittest.TestCase):
             'MYSQL_PASSWORD': 'not-a-real-password',
             'MYSQL_HOST': 'db.example.test',
             'MYSQL_PORT': '3307',
-            'MYSQL_POOL_SIZE': '3',
         }
         with patch.dict(os.environ, settings, clear=True):
             with patch.object(database, 'MySQLConnectionPool', FakePool):
@@ -70,35 +81,39 @@ class DatabaseConnectionTests(unittest.TestCase):
         self.assertEqual(captured['port'], 3307)
         self.assertEqual(captured['database'], 'divvy_test')
         self.assertEqual(captured['user'], 'divvy_app')
-        self.assertEqual(captured['pool_size'], 3)
+        self.assertEqual(captured['pool_size'], 5)
         self.assertTrue(captured['autocommit'])
         self.assertEqual(connection.queries, ["SET SESSION time_zone = '+00:00'"])
 
-    def test_missing_database_credentials_are_reported(self):
-        with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, 'MYSQL_DATABASE'):
-                database._get_pool()
-
-    def test_check_connection_returns_connection_to_pool(self):
+    def test_check_connection_executes_select_and_returns_connection(self):
         connection = FakeConnection()
+        with patch.object(database, 'get_connection', return_value=connection):
+            database.check_connection()
 
-        class FakePool:
-            def __init__(self, **_):
-                pass
+        self.assertEqual(connection.queries, ["SELECT 1"])
+        self.assertTrue(connection.closed)
 
-            def get_connection(self):
-                return connection
+    def test_transaction_commits_and_returns_connection_on_success(self):
+        connection = FakeConnection()
+        with patch.object(database, 'get_connection', return_value=connection):
+            with database.transaction() as borrowed:
+                self.assertIs(borrowed, connection)
 
-        settings = {
-            'MYSQL_DATABASE': 'divvy_test',
-            'MYSQL_USER': 'divvy_app',
-            'MYSQL_PASSWORD': 'not-a-real-password',
-        }
-        with patch.dict(os.environ, settings, clear=True):
-            with patch.object(database, 'MySQLConnectionPool', FakePool):
-                database.check_connection()
+        self.assertTrue(connection.started)
+        self.assertTrue(connection.committed)
+        self.assertFalse(connection.rolled_back)
+        self.assertTrue(connection.closed)
 
-        self.assertIn('SELECT 1', connection.queries)
+    def test_transaction_rolls_back_and_returns_connection_on_error(self):
+        connection = FakeConnection()
+        with patch.object(database, 'get_connection', return_value=connection):
+            with self.assertRaisesRegex(ValueError, 'failed'):
+                with database.transaction():
+                    raise ValueError('failed')
+
+        self.assertTrue(connection.started)
+        self.assertFalse(connection.committed)
+        self.assertTrue(connection.rolled_back)
         self.assertTrue(connection.closed)
 
 

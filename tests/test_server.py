@@ -1,12 +1,13 @@
-import json
 from pathlib import Path
 import sys
 import unittest
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from server import RequestError, create_group, validate_group, create_payment, group_details, create_expense, month_range, positive_id, sql_text, validate_expense
+import server_expenses
+import server_payments
+from server import RequestError, create_group, validate_group, create_payment, group_details, create_expense, month_range, positive_id, users, validate_expense
 
 
 class ServerTests(unittest.TestCase):
@@ -29,11 +30,7 @@ class ServerTests(unittest.TestCase):
                 data = self.expense(); data['participants'] = participants
                 validate_expense(data)
 
-    def test_sql_text_is_encoded(self):
-        value = "Sam's \\ lunch; DROP TABLE Users; -- ☕"
-        encoded = sql_text(value)
-        self.assertNotIn('DROP', encoded)
-        self.assertEqual(bytes.fromhex(encoded.split("'")[1]).decode('utf-8'), value)
+    def test_positive_id_rejects_malformed_values(self):
         for value in ('1 OR 1=1', '-1', '0', True, None, '１', 1.5):
             with self.assertRaises(RequestError):
                 positive_id(value)
@@ -45,73 +42,132 @@ class ServerTests(unittest.TestCase):
             with self.assertRaises(RequestError):
                 month_range(value)
 
-    @patch('server.mysql')
-    def test_outsider_cannot_create_expense(self, query):
-        query.return_value = [{'member': 0}]
-        with self.assertRaises(RequestError) as error:
-            create_expense(1, self.expense())
-        self.assertEqual(error.exception.status, 403)
-        self.assertEqual(query.call_count, 1)
+    def test_users_uses_direct_database_connection(self):
+        rows = [{'id': 1, 'name': 'Alex', 'group_count': 2, 'expense_count': 3}]
+        cursor = MagicMock()
+        cursor.fetchall.return_value = rows
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
 
-    @patch('server.mysql')
-    def test_no_writes_for_nonmembers_or_early_dates(self, query):
+        with patch('server.database.get_connection', return_value=connection):
+            result = users()
+
+        self.assertEqual(result['users'], rows)
+        self.assertEqual(set(result), {'users'})
+        connection.cursor.assert_called_once_with(dictionary=True)
+        cursor.execute.assert_called_once()
+        self.assertIn('LEFT JOIN GroupMembers', cursor.execute.call_args.args[0])
+        connection.close.assert_called_once()
+
+    def test_outsider_cannot_create_expense(self):
+        with patch('server_expenses.require_member', side_effect=RequestError('not a member', 403)):
+            with self.assertRaises(RequestError) as error:
+                create_expense(1, self.expense())
+        self.assertEqual(error.exception.status, 403)
+
+    @patch('server.database.transaction')
+    @patch('server.database.get_connection')
+    @patch('server_expenses.require_member')
+    def test_no_writes_for_nonmembers_or_early_dates(self, require_member, get_connection, transaction):
         for members in ([{'id': 1, 'joined': '2026-01-01'}],
                         [{'id': i, 'joined': '2026-12-01'} for i in (1, 2, 3)]):
-            query.reset_mock()
-            query.side_effect = [[{'member': 1}], members]
+            cursor = MagicMock()
+            cursor.fetchall.return_value = members
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value = cursor
+            get_connection.return_value = connection
             with self.assertRaises(RequestError):
                 create_expense(1, self.expense())
-            self.assertEqual(query.call_count, 2)
+            connection.close.assert_called_once()
+            get_connection.reset_mock()
+        transaction.assert_not_called()
 
-    @patch('server.mysql')
-    def test_expense_and_splits_use_one_transaction(self, query):
-        query.side_effect = [[{'member': 1}], [{'id': i, 'joined': '2026-01-01'} for i in (1, 2, 3)], [{'id': 1601}]]
+    @patch('server.database.transaction')
+    @patch('server.database.get_connection')
+    @patch('server_expenses.require_member')
+    def test_expense_and_splits_use_one_transaction(self, require_member, get_connection, transaction):
+        read_cursor = MagicMock()
+        read_cursor.fetchall.return_value = [
+            {'id': i, 'joined': '2026-01-01'} for i in (1, 2, 3)
+        ]
+        read_connection = MagicMock()
+        read_connection.cursor.return_value.__enter__.return_value = read_cursor
+        get_connection.return_value = read_connection
+
+        write_connection = MagicMock()
+        write_cursor = MagicMock()
+        write_cursor.lastrowid = 1601
+        write_connection.cursor.return_value.__enter__.return_value = write_cursor
+        transaction.return_value.__enter__.return_value = write_connection
+
         self.assertEqual(create_expense(1, self.expense()), {'id': 1601})
-        sql = query.call_args.args[0]
-        self.assertIn('START TRANSACTION;', sql)
-        self.assertLess(sql.index('INSERT INTO Expenses'), sql.index('INSERT INTO ExpenseSplits'))
-        self.assertLess(sql.index('INSERT INTO ExpenseSplits'), sql.index('COMMIT;'))
-        self.assertIn('(@expense_id,1,3.34)', sql)
+        self.assertEqual(write_cursor.execute.call_count, 2)
+        self.assertIn('INSERT INTO Expenses', write_cursor.execute.call_args_list[1].args[0])
+        write_cursor.executemany.assert_called_once_with(
+            'INSERT INTO ExpenseSplits(expense_id,user_id,amount_owed) VALUES (%s,%s,%s)',
+            [(1601, 1, Decimal('3.34')), (1601, 2, Decimal('3.33')), (1601, 3, Decimal('3.33'))],
+        )
+        transaction.assert_called_once()
 
-    @patch('server.mysql')
-    def test_payment_rejects_invalid_input_without_writing(self, query):
+    @patch('server.database.get_connection')
+    def test_payment_rejects_invalid_input_without_writing(self, get_connection):
         for body in ([], {}, {'user_id': 1, 'payee_id': 1, 'amount': '1'},
                      {'user_id': 1, 'payee_id': 2, 'amount': '0.001'},
                      {'user_id': 1, 'payee_id': 2, 'amount': '-1'}):
             with self.subTest(body=body), self.assertRaises(RequestError):
                 create_payment(1, body)
-        query.assert_not_called()
+        get_connection.assert_not_called()
 
-    @patch('server.mysql')
-    def test_payment_requires_both_members(self, query):
-        for responses in ([ [{'member': 0}] ], [[{'member': 1}], [{'member': 0}]]):
-            query.reset_mock(); query.side_effect = responses
+    @patch('server.database.get_connection')
+    @patch('server_payments.require_member')
+    def test_payment_requires_both_members(self, require_member, get_connection):
+        for responses in ([RequestError('not a member', 403)],
+                          [None, RequestError('not a member', 403)]):
+            require_member.reset_mock()
+            require_member.side_effect = responses
             with self.assertRaises(RequestError) as error:
                 create_payment(1, {'user_id': 1, 'payee_id': 2, 'amount': '1'})
             self.assertEqual(error.exception.status, 403)
-            self.assertFalse(any('INSERT INTO' in call.args[0] for call in query.call_args_list))
+            get_connection.assert_not_called()
 
-    @patch('server.mysql')
-    def test_payment_handles_stale_or_insufficient_balances(self, query):
-        query.side_effect = [[{'member': 1}], [{'member': 1}], [{'id': 0, 'inserted': 0}]]
+    @patch('server.database.get_connection')
+    @patch('server_payments.require_member')
+    def test_payment_handles_stale_or_insufficient_balances(self, require_member, get_connection):
+        connection = MagicMock()
+        setup_cursor, tx_cursor = MagicMock(), MagicMock()
+        connection.cursor.return_value.__enter__.side_effect = [setup_cursor, tx_cursor]
+        tx_cursor.fetchone.side_effect = [
+            {'group_id': 1},
+            {'payer_balance': Decimal('0'), 'payee_balance': Decimal('0')},
+        ]
+        get_connection.return_value = connection
         with self.assertRaises(RequestError) as error:
             create_payment(1, {'user_id': 1, 'payee_id': 2, 'amount': '100'})
         self.assertEqual(error.exception.status, 409)
+        connection.rollback.assert_called_once()
+        connection.close.assert_called_once()
 
-    @patch('server.mysql_many')
-    def test_all_time_and_month_filters(self, query):
+    @patch('server.database.get_connection')
+    def test_all_time_and_month_filters(self, get_connection):
+        connection = MagicMock()
+        cursor = MagicMock()
+        cursor.fetchall.side_effect = [
+            [{'member': 1}], [], [], [{'count': 0}], [], [], [],
+        ] * 2
+        connection.cursor.return_value.__enter__.return_value = cursor
+        get_connection.return_value = connection
         for period in ('all', '2026-11'):
-            query.reset_mock(); query.return_value = [[{'member': 1}], [], [], [{'count': 0}], [], [], []]
             group_details(1, 1, period)
-            self.assertEqual(query.call_count, 1)  # one database round trip
-            expense_sql = query.call_args.args[0][2]
-            budget_sql = query.call_args.args[0][5]
-            if period == 'all':
-                self.assertNotIn('e.expense_date>=', expense_sql)
-                self.assertNotIn('b.start_date<', budget_sql)
-            else:
-                self.assertIn("e.expense_date>='2026-11-01'", expense_sql)
-                self.assertIn("e.expense_date<'2026-12-01'", expense_sql)
+        self.assertEqual(get_connection.call_count, 2)
+        self.assertEqual(cursor.execute.call_count, 14)
+        expense_sql = cursor.execute.call_args_list[9].args[0]
+        budget_sql = cursor.execute.call_args_list[12].args[0]
+        budget_params = cursor.execute.call_args_list[12].args[1]
+        self.assertNotIn('expense_date>=%s', cursor.execute.call_args_list[2].args[0])
+        self.assertNotIn('b.start_date<%s', cursor.execute.call_args_list[5].args[0])
+        self.assertIn('expense_date>=%s', expense_sql)
+        self.assertIn('b.start_date<%s', budget_sql)
+        self.assertEqual(budget_params, (1, '2026-12-01', '2026-11-01'))
 
     def test_group_creator_is_always_included_once(self):
         for members in ([], [1], [2, 1]):
@@ -120,22 +176,49 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(result[-1].count(1), 1)
             self.assertEqual(set(result[-1]), set(members) | {1})
 
-    @patch('server.mysql')
-    def test_invalid_group_does_not_write(self, query):
+    @patch('server.database.transaction')
+    def test_invalid_group_does_not_start_transaction(self, transaction):
         base = {'user_id': 1, 'name': 'Study group', 'type': 'project', 'members': [2]}
         for change in ({'name': '  '}, {'name': 'x' * 101}, {'type': 'invalid'},
                        {'members': [2, 2]}, {'members': [True]}, {'members': '2'},
                        {'user_id': '1 OR 1=1'}):
             with self.subTest(change=change), self.assertRaises(RequestError):
                 create_group(base | change)
-        query.assert_not_called()
+        transaction.assert_not_called()
 
-    @patch('server.mysql')
-    def test_group_rejects_unknown_users(self, query):
-        query.return_value = [{'count': 1}]
+    @patch('server.database.transaction')
+    def test_group_rejects_unknown_users(self, transaction):
+        connection = MagicMock()
+        cursor = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        cursor.fetchone.return_value = {'count': 1}
+        transaction.return_value.__enter__.return_value = connection
+
         with self.assertRaises(RequestError):
             create_group({'user_id': 1, 'name': 'Study group', 'type': 'project', 'members': [999999]})
-        self.assertEqual(query.call_count, 1)
+        cursor.execute.assert_called_once()
+        cursor.executemany.assert_not_called()
+
+    @patch('server.database.transaction')
+    def test_group_creation_inserts_group_and_members_in_one_transaction(self, transaction):
+        connection = MagicMock()
+        cursor = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        cursor.fetchone.return_value = {'count': 2}
+        cursor.lastrowid = 42
+        transaction.return_value.__enter__.return_value = connection
+
+        result = create_group({'user_id': 1, 'name': 'Study group', 'type': 'project', 'members': [2]})
+
+        self.assertEqual(result, {'id': 42})
+        transaction.assert_called_once()
+        self.assertEqual(cursor.execute.call_count, 2)
+        self.assertEqual(cursor.execute.call_args_list[0].args[1], (1, 2))
+        self.assertEqual(cursor.execute.call_args_list[1].args[1], ('Study group', 'project', 1))
+        cursor.executemany.assert_called_once_with(
+            'INSERT INTO GroupMembers(group_id,user_id,role) VALUES (%s,%s,%s)',
+            [(42, 1, 'admin'), (42, 2, 'member')],
+        )
 
 
 if __name__ == '__main__':

@@ -279,11 +279,12 @@ for (const button of tabs) {
   });
 }
 async function start() {
+  const now = new Date();
+  $('#month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   try {
     const result = await api('/users');
     state.users = result.users;
     if (!state.users.length) throw new Error('No demo users found. Load the sample data into your empty database first.');
-    $('#month').value = result.default_month;
     $('#user-select').innerHTML = state.users.map(user => `<option value="${user.id}">${escapeHTML(user.name)}${user.group_count ? '' : ' (no groups)'}</option>`).join('');
     const selected = state.users.find(user => user.id === Number(stored('divvy.demo.user'))) || state.users.find(user => user.group_count > 0 && user.expense_count > 0) || state.users.find(user => user.group_count > 0) || state.users[0];
     $('#user-select').value = selected.id;

@@ -53,7 +53,7 @@ The `.env` file in this branch contains the credentials used by `compose.yaml`. 
 | Stored procedure | `sp_group_report` (`sql/advanced.sql`): IF check, GROUP BY in a derived table, UNION ALL + JOIN for balances. Shown on the Balances page |
 | Triggers | `sql/advanced.sql`: positive amounts and default category on Expenses (insert/update), receipt cleanup on Expense delete, non-negative splits, valid repayments |
 | Constraints | Primary keys, foreign keys with ON DELETE rules, UNIQUE (email, budget per category, receipt per expense) from `schema.sql`, plus the trigger rules above (the table structure was left unchanged) |
-| Raw SQL, no ORM | All data access is hand-written SQL in `scripts/server.py` |
+| Raw SQL, no ORM | Data access is hand-written SQL in domain-focused `scripts/server_*.py` modules; `scripts/server.py` remains the HTTP entry point and compatibility facade |
 
 `sql/advanced.sql` runs automatically on a fresh database. For an existing one:
 `docker exec -i divvy-mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < sql/advanced.sql`
